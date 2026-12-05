@@ -18,6 +18,9 @@ export type MegaInfo = { name: string; slug: string };
 export type PokemonSpecies = {
   name: string;
   slug: string;
+  /** Legendary or Mythical (incl. sub-legendaries like the Regis). Dropped
+   * from the pool when the draft config sets excludeLegendaries. */
+  legendary?: boolean;
   forms?: FormVariant[];
   mega?: MegaInfo;
   altMegas?: MegaInfo[];

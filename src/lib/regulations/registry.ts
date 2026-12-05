@@ -32,6 +32,7 @@
 
 import type { ItemGroup } from "@/lib/champions-items";
 import type { PokemonSpecies } from "@/lib/pokemon-pool";
+import regMdJson from "@/lib/regulations/reg-md.json";
 import regMcJson from "@/lib/regulations/reg-mc.json";
 import regMbJson from "@/lib/regulations/reg-mb.json";
 import regMaJson from "@/lib/regulations/reg-ma.json";
@@ -59,7 +60,7 @@ export type Regulation = {
 // (JSON can't carry TS literal types, so `status` widens to string on
 // import — the cast re-narrows it. Keep each JSON "status" to exactly
 // "current" | "legacy".)
-const MANIFESTS = [regMcJson, regMbJson, regMaJson] as unknown as Regulation[];
+const MANIFESTS = [regMdJson, regMcJson, regMbJson, regMaJson] as unknown as Regulation[];
 
 // Order matters: earlier entries render first within their status group.
 // The first "current" regulation is the app-wide default (see

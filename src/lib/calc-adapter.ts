@@ -129,6 +129,8 @@ const SPECIES_OVERRIDES: Record<string, string> = {
   "squawkabilly-blue-plumage": "Squawkabilly-Blue",
   "squawkabilly-yellow-plumage": "Squawkabilly-Yellow",
   "squawkabilly-white-plumage": "Squawkabilly-White",
+  "greninja-battle-bond": "Greninja-Bond",
+  "tatsugiri-curly": "Tatsugiri",
   "tauros-paldea-combat-breed": "Tauros-Paldea-Combat",
   "tauros-paldea-blaze-breed": "Tauros-Paldea-Blaze",
   "tauros-paldea-aqua-breed": "Tauros-Paldea-Aqua",

@@ -19,13 +19,14 @@ export function PoolPicker({
   readonly?: boolean;
 }) {
   const totalNeeded = cfg.players * 6 + cfg.extras;
-  // buildAllEntries only reads splitForms + regulation from cfg; depend on
-  // exactly those so the grid rebuilds when either changes (and no more).
-  const { splitForms, regulation } = cfg;
+  // buildAllEntries only reads splitForms + regulation + excludeLegendaries
+  // from cfg; depend on exactly those so the grid rebuilds when any changes
+  // (and no more).
+  const { splitForms, regulation, excludeLegendaries } = cfg;
   const allEntries = useMemo(
-    () => buildAllEntries({ ...cfg, splitForms, regulation }),
+    () => buildAllEntries({ ...cfg, splitForms, regulation, excludeLegendaries }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [splitForms, regulation],
+    [splitForms, regulation, excludeLegendaries],
   );
   const selected = useMemo(() => new Set(cfg.customPool ?? []), [cfg.customPool]);
   const banned = useMemo(() => new Set(cfg.bannedPool ?? []), [cfg.bannedPool]);

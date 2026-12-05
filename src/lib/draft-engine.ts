@@ -58,6 +58,9 @@ export type Config = {
   /** Which regulation's pool + item list this draft uses. Defaults to the
    * current regulation when absent (older rooms/configs). */
   regulation?: string;
+  /** Drop every Legendary/Mythical species from the pool entirely — they
+   * can't roll, be guaranteed, or be banned. Absent = included. */
+  excludeLegendaries?: boolean;
 };
 
 export const DEFAULT_CONFIG: Config = {
@@ -86,8 +89,18 @@ const MEGA_FORM_OVERRIDES: Record<string, string> = {
 // module-level constant. poolFor is cheap (array lookup) and megaCapableFor
 // is memoized per pool reference so repeated calls in a render don't rebuild
 // the Set.
+// The legendary-free view of a pool is cached per pool so it's a stable
+// array reference — megaCapableFor's WeakMap memo keys on it.
+const nonLegendaryCache = new WeakMap<PokemonSpecies[], PokemonSpecies[]>();
 function poolFor(cfg: Config): PokemonSpecies[] {
-  return getRegulation(cfg.regulation).pool;
+  const pool = getRegulation(cfg.regulation).pool;
+  if (!cfg.excludeLegendaries) return pool;
+  let filtered = nonLegendaryCache.get(pool);
+  if (!filtered) {
+    filtered = pool.filter((s) => !s.legendary);
+    nonLegendaryCache.set(pool, filtered);
+  }
+  return filtered;
 }
 
 const megaCapableCache = new WeakMap<PokemonSpecies[], Set<string>>();

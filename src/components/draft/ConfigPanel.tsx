@@ -239,6 +239,21 @@ export function ConfigPanel({
             onChange={(v) => setCfg((c) => ({ ...c, splitForms: v === "split" }))}
           />
         </div>
+        <div className="sm:col-span-2">
+          <ToggleField
+            label="Legendaries"
+            value={cfg.excludeLegendaries ? "exclude" : "include"}
+            options={[
+              { value: "include", label: "Allowed", hint: "Legendary & Mythical mons can roll" },
+              {
+                value: "exclude",
+                label: "Excluded",
+                hint: "Drop every Legendary & Mythical from the pool",
+              },
+            ]}
+            onChange={(v) => setCfg((c) => ({ ...c, excludeLegendaries: v === "exclude" }))}
+          />
+        </div>
       </fieldset>
 
       {overCapacity && (

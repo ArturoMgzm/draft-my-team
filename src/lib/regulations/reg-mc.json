@@ -3,7 +3,7 @@
   "name": "Reg M-C",
   "longName": "Regulation M-C",
   "formatLabel": "Champions Reg M-C · Level 50 · Doubles · No Tera (not yet playable)",
-  "status": "current",
+  "status": "legacy",
   "pool": [
     {
       "name": "Abomasnow",

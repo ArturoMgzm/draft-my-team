@@ -108,6 +108,8 @@ const SHOWDOWN_ID_OVERRIDES: Record<string, string> = {
   "palafin-zero": "palafin",
   "pyroar-male": "pyroar",
   "squawkabilly-green-plumage": "squawkabilly",
+  "greninja-battle-bond": "greninjabond",
+  "tatsugiri-curly": "tatsugiri",
   "tauros-paldea-aqua-breed": "taurospaldeaaqua",
   "tauros-paldea-blaze-breed": "taurospaldeablaze",
   "tauros-paldea-combat-breed": "taurospaldeacombat",
