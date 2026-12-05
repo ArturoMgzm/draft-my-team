@@ -68,6 +68,9 @@ export type AuctionState = {
   unsold?: string[];
   /** "leftover" once the queue is done and slots remain; null while bidding. */
   phase?: "leftover" | null;
+  /** Leftover draft: the pick order, fixed when the phase starts (most money
+   * > fewest mons > random); each round repeats it minus full teams. */
+  leftover_order?: string[];
   /** Leftover draft: who picks next, in order, for the current round. */
   leftover_queue?: string[];
   /** Sealed mode: players who have submitted a bid this round (amounts hidden). */

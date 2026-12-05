@@ -6,6 +6,7 @@ import { fetchPokemon, type PokemonData } from "@/lib/pokeapi";
 import { slugToMoveName } from "@/lib/calc-adapter";
 import { TypeBadge } from "./PoolCard";
 import { HoverSprite } from "./HoverSprite";
+import { BattleDataModal } from "@/components/battle-data/BattleDataModal";
 import {
   playBidBlip,
   playCountdownTick,
@@ -600,7 +601,7 @@ export function AuctionDraft({
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">{sealed ? "🤫 Sealed Bid Draft" : "💰 Auction Draft"}</h2>
+        <h2 className="text-xl font-bold">{sealed ? "Sealed Bid Draft" : "💰 Auction Draft"}</h2>
         <div className="flex items-center gap-3">
           <span className="text-xs text-muted-foreground">
             {inLeftover
@@ -622,7 +623,13 @@ export function AuctionDraft({
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         {/* ---------------- Spotlight ---------------- */}
-        <section className="relative overflow-hidden rounded-2xl border-2 border-accent/50 bg-card p-5">
+        <section
+          className={`relative overflow-hidden rounded-2xl border-2 border-accent/50 bg-card p-5 ${
+            // While the wheel spins nothing is on the block, so the panel
+            // would shrink to its "waiting" height and clip the overlay.
+            roulette ? "min-h-[28rem]" : ""
+          }`}
+        >
           {inLeftover ? (
             <LeftoverPanel
               unsold={unsold.map((id) => byEntryId.get(id)).filter(Boolean) as DraftEntry[]}
@@ -918,7 +925,7 @@ export function AuctionDraft({
 
           {/* Roulette overlay — the mon is the centerpiece */}
           {roulette && (
-            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 overflow-hidden px-4 py-4 bg-background/92 backdrop-blur-sm">
+            <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-3 overflow-y-auto px-4 py-4 bg-background/92 backdrop-blur-sm">
               <div className="text-xs font-bold uppercase tracking-[0.3em] text-muted-foreground">
                 {last?.candidates ? "Tied again — the wheel decides!" : "Fate decides!"}
               </div>
@@ -1210,6 +1217,9 @@ function SpotlightMon({ entry }: { entry: DraftEntry }) {
   const data = usePokemonData(active?.slug);
   const [showMoves, setShowMoves] = useState(false);
   useEffect(() => setShowMoves(false), [entry.id]);
+  const [dataOpen, setDataOpen] = useState(false);
+  // A new mon on the block shouldn't inherit an open stats sheet.
+  useEffect(() => setDataOpen(false), [entry.id]);
 
   const statRows: { label: string; value: number | undefined }[] = [
     { label: "HP", value: data?.stats.hp },
@@ -1304,7 +1314,27 @@ function SpotlightMon({ entry }: { entry: DraftEntry }) {
               {showMoves ? "Hide" : "Show"} {data.moves.length} moves
             </button>
           )}
+          {/* Same ladder/usage insights the standard draft's pool cards offer,
+              for whichever form is being viewed. */}
+          {active && (
+            <button
+              type="button"
+              onClick={() => setDataOpen(true)}
+              title={`Champions ladder data for ${active.name}`}
+              className="rounded-full border border-border bg-card/80 px-2 py-0.5 font-semibold text-foreground transition hover:border-accent hover:text-accent"
+            >
+              📊 Usage stats
+            </button>
+          )}
         </div>
+        {active && (
+          <BattleDataModal
+            open={dataOpen}
+            onClose={() => setDataOpen(false)}
+            slug={active.slug}
+            name={active.name}
+          />
+        )}
         {showMoves && data && (
           <div className="mt-2 flex max-h-24 flex-wrap gap-1 overflow-y-auto rounded-md border border-border bg-background/40 p-1.5">
             {data.moves
@@ -1381,27 +1411,60 @@ function LeftoverPanel({
       </ol>
       <div className="mt-3 grid max-h-96 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 xl:grid-cols-5">
         {unsold.map((e) => (
-          <button
-            key={e.id}
-            type="button"
-            disabled={!canPick}
-            onClick={() => onPick(e.id)}
-            title={e.isMega ? `${e.name} (Mega)` : e.name}
-            className={`flex min-w-0 flex-col items-center rounded-lg border border-border bg-background/40 p-2 transition enabled:hover:border-accent enabled:hover:bg-accent/10 disabled:cursor-default ${
-              e.shiny ? "shiny-frame !border-transparent" : ""
-            }`}
-          >
-            {/* HoverSprite fills its parent, so the parent sets the size. */}
-            <div className="h-16 w-16 shrink-0">
-              <HoverSprite entry={e} className="h-full w-full object-contain" />
-            </div>
-            <span className="mt-1 w-full truncate text-center text-[11px]">
-              {e.name}
-              {e.isMega && <span className="ml-0.5 font-bold text-accent">M</span>}
-            </span>
-          </button>
+          <LeftoverTile key={e.id} entry={e} canPick={canPick} onPick={onPick} />
         ))}
       </div>
+    </div>
+  );
+}
+
+// One pickable mon in the leftover grid. The stats button sits beside the
+// pick button (not inside it), so opening the sheet can never draft the mon.
+function LeftoverTile({
+  entry,
+  canPick,
+  onPick,
+}: {
+  entry: DraftEntry;
+  canPick: boolean;
+  onPick: (entryId: string) => void;
+}) {
+  const [dataOpen, setDataOpen] = useState(false);
+  return (
+    <div className="relative min-w-0">
+      <button
+        type="button"
+        disabled={!canPick}
+        onClick={() => onPick(entry.id)}
+        title={entry.isMega ? `${entry.name} (Mega)` : entry.name}
+        className={`flex w-full min-w-0 flex-col items-center rounded-lg border border-border bg-background/40 p-2 transition enabled:hover:border-accent enabled:hover:bg-accent/10 disabled:cursor-default ${
+          entry.shiny ? "shiny-frame !border-transparent" : ""
+        }`}
+      >
+        {/* HoverSprite fills its parent, so the parent sets the size. */}
+        <div className="h-16 w-16 shrink-0">
+          <HoverSprite entry={entry} className="h-full w-full object-contain" />
+        </div>
+        <span className="mt-1 w-full truncate text-center text-[11px]">
+          {entry.name}
+          {entry.isMega && <span className="ml-0.5 font-bold text-accent">M</span>}
+        </span>
+      </button>
+      <button
+        type="button"
+        onClick={() => setDataOpen(true)}
+        title={`Champions ladder data for ${entry.name}`}
+        aria-label={`Champions ladder data for ${entry.name}`}
+        className="absolute left-1 top-1 rounded-full border border-border bg-card/80 px-1.5 py-0.5 text-[10px] leading-none opacity-50 transition hover:border-accent hover:opacity-100 focus:opacity-100"
+      >
+        📊
+      </button>
+      <BattleDataModal
+        open={dataOpen}
+        onClose={() => setDataOpen(false)}
+        slug={entry.slug}
+        name={entry.name}
+      />
     </div>
   );
 }
