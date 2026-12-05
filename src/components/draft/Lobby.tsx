@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { applyRoomAction, type RoomPlayerRow, type RoomRow } from "@/lib/room-client";
 import { ConfigPanel } from "./ConfigPanel";
 import { type Config, computeOverCapacity, makePool, shuffle } from "@/lib/draft-engine";
@@ -66,8 +66,51 @@ export function Lobby({
     });
   };
 
-  const setConfig = (cfg: Config) =>
-    run("config", () => applyRoomAction(room.code, selfId, { type: "update_config", config: cfg }));
+  // ---- Config edits: optimistic, serialized ----
+  // update_config replaces the whole config, so each edit must build on the
+  // previous one. Building on room.config (the last server echo) lost edits
+  // made faster than the round-trip — two quick guarantees in the pool picker
+  // and only the second survived. Instead every edit applies to a local copy
+  // (latestCfg), and writes go out one at a time, in order, so the server
+  // always ends on the newest config. The server copy is adopted again only
+  // when nothing is in flight; a failed write falls back to it.
+  const [localCfg, setLocalCfg] = useState<Config>(room.config);
+  const latestCfg = useRef<Config>(room.config);
+  const serverCfg = useRef<Config>(room.config);
+  const pendingWrites = useRef(0);
+  const writeFailed = useRef(false);
+  const writeChain = useRef<Promise<void>>(Promise.resolve());
+
+  useEffect(() => {
+    serverCfg.current = room.config;
+    if (pendingWrites.current === 0) {
+      latestCfg.current = room.config;
+      setLocalCfg(room.config);
+    }
+  }, [room.config]);
+
+  const updateConfig = (updater: (c: Config) => Config) => {
+    const next = updater(latestCfg.current);
+    latestCfg.current = next;
+    setLocalCfg(next);
+    pendingWrites.current += 1;
+    writeChain.current = writeChain.current
+      .then(() =>
+        applyRoomAction(room.code, selfId, { type: "update_config", config: next }).then(() => {}),
+      )
+      .catch((e) => {
+        writeFailed.current = true;
+        setErr(String((e as Error)?.message ?? e));
+      })
+      .finally(() => {
+        pendingWrites.current -= 1;
+        if (pendingWrites.current === 0 && writeFailed.current) {
+          writeFailed.current = false;
+          latestCfg.current = serverCfg.current;
+          setLocalCfg(serverCfg.current);
+        }
+      });
+  };
 
   const move = (idx: number, dir: -1 | 1) => {
     const arr = ordered.map((p) => p.player_id);
@@ -91,8 +134,11 @@ export function Lobby({
     );
 
   const begin = () => {
-    const pool = makePool(room.config);
     void run("begin", async () => {
+      // The server reads draft mode etc. from its stored config, so let any
+      // queued edits land before starting, then roll from the newest config.
+      await writeChain.current;
+      const pool = makePool(latestCfg.current);
       await applyRoomAction(room.code, selfId, { type: "begin", pool });
       if (pool.some((e) => e.shiny)) playShinyChime();
     });
@@ -109,7 +155,7 @@ export function Lobby({
       await applyRoomAction(room.code, selfId, { type: "cancel" });
     });
 
-  const overCapacity = computeOverCapacity(room.config);
+  const overCapacity = computeOverCapacity(localCfg);
   const enoughPlayers = players.length >= 2;
   const startDisabled = !enoughPlayers
     ? "Need at least 2 players"
@@ -137,8 +183,8 @@ export function Lobby({
         </div>
 
         <ConfigPanel
-          cfg={room.config}
-          setCfg={(updater) => setConfig(updater(room.config))}
+          cfg={localCfg}
+          setCfg={updateConfig}
           readonly={!isHost}
           hideStart={!isHost}
           onStart={begin}

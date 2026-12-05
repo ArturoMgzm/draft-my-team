@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DraftEntry } from "@/lib/draft-engine";
 import { getFormOptions } from "@/lib/draft-engine";
 import { applyRoomAction, type RoomPlayerRow, type RoomRow } from "@/lib/room-client";
@@ -104,6 +104,17 @@ export function AuctionDraft({
   const noBidsYet = bid === 0;
   const revealAll = (room.config.revealMode ?? "auction") === "roll";
 
+  // Mode + phase. Sealed mode shares this whole screen (players, queue,
+  // teams, leftover draft) and only swaps out the bidding controls.
+  const sealed = room.config.draftMode === "sealed";
+  const inLeftover = auction.phase === "leftover";
+  const unsold = auction.unsold ?? [];
+  const leftoverQueue = auction.leftover_queue ?? [];
+  const submitted = auction.submitted ?? [];
+  const sealedRound = auction.round ?? 1;
+  const tied = auction.tied ?? null;
+  const sealedMin = auction.sealed_min ?? 0;
+
   // Roulette overlay for random assignments. Declared up here (not with the
   // rest of the animation logic below) because the just-assigned pick must
   // be hidden from the team displays WHILE the wheel spins — otherwise the
@@ -171,6 +182,39 @@ export function AuctionDraft({
 
   const [err, setErr] = useState<string | null>(null);
   const [customBid, setCustomBid] = useState("");
+  const [maxInput, setMaxInput] = useState("");
+  const [sealedInput, setSealedInput] = useState("");
+
+  // ---- Your own hidden bids ----
+  // Max bids and sealed bids are stored server-side where no client can read
+  // them (the room row is visible to everyone), so each player asks for just
+  // their own whenever the mon, round or resolution changes.
+  const [myHidden, setMyHidden] = useState<{ max: number | null; sealed: number | null }>({
+    max: null,
+    sealed: null,
+  });
+  const refreshMyBids = useCallback(async () => {
+    try {
+      const d = (await applyRoomAction(room.code, selfId, { type: "my_bids" })) as {
+        max?: number | null;
+        sealed?: number | null;
+      } | null;
+      setMyHidden({ max: d?.max ?? null, sealed: d?.sealed ?? null });
+    } catch {
+      // Display-only; the next state change retries.
+    }
+  }, [room.code, selfId]);
+  useEffect(() => {
+    setMyHidden({ max: null, sealed: null });
+    setMaxInput("");
+    setSealedInput("");
+    if (currentId) void refreshMyBids();
+  }, [currentId, seq, sealedRound, refreshMyBids]);
+  // A rival's max can move the top bid without your max changing, but a
+  // manual bid of yours can raise it — refetch when the bid moves.
+  useEffect(() => {
+    if (currentId && !sealed) void refreshMyBids();
+  }, [bid, currentId, sealed, refreshMyBids]);
 
   // ---- Music lifecycle ----
   useEffect(() => {
@@ -261,15 +305,22 @@ export function AuctionDraft({
         void applyRoomAction(room.code, selfId, { type: "ack_reveal" }).catch(() => {});
         return;
       }
-      const counts = new Map<string, number>();
-      for (const pk of room.picks ?? []) {
-        // Exclude the just-assigned mon so the winner's pre-assignment count is used.
-        if (pk.entryId === last.entry && pk.playerId === last.player) continue;
-        counts.set(pk.playerId, (counts.get(pk.playerId) ?? 0) + 1);
+      // Sealed double ties name exactly who the wheel chose between. (The
+      // open-slot fallback covers any older state without that list.)
+      let candidates: string[];
+      if (last.candidates && last.candidates.length > 0) {
+        candidates = last.candidates;
+      } else {
+        const counts = new Map<string, number>();
+        for (const pk of room.picks ?? []) {
+          // Exclude the just-assigned mon so the winner's pre-assignment count is used.
+          if (pk.entryId === last.entry && pk.playerId === last.player) continue;
+          counts.set(pk.playerId, (counts.get(pk.playerId) ?? 0) + 1);
+        }
+        candidates = (room.player_order ?? [])
+          .filter(Boolean)
+          .filter((pid) => (counts.get(pid) ?? 0) < 6);
       }
-      const candidates = (room.player_order ?? [])
-        .filter(Boolean)
-        .filter((pid) => (counts.get(pid) ?? 0) < 6);
       // Acking opens the next mon *and* starts its 10s window for the whole
       // room, so whoever acks first decides when everyone else's clock
       // starts. Let the host's wheel drive that — other clients ack only as
@@ -361,7 +412,7 @@ export function AuctionDraft({
   // someone who can't act. Each client folds *itself* (the same action the
   // Fold button sends), so once the last player with money bows out the
   // server sees active_bidders = 0 and ends the auction on the spot.
-  const cantAfford = !!current && !iHaveFolded && !amTopBidder && myMoney <= bid;
+  const cantAfford = !sealed && !!current && !iHaveFolded && !amTopBidder && myMoney <= bid;
   const autoFoldRef = useRef<string | null>(null);
   useEffect(() => {
     if (!cantAfford || !currentId || pendingSwapOpen || pendingReveal) return;
@@ -391,10 +442,49 @@ export function AuctionDraft({
     return () => clearTimeout(id);
   }, [room.auction_ends_at, currentId, isHost, room.code, selfId]);
 
+  // A sealed tie reopens the same mon for a tiebreak — no seq bump, so give
+  // it its own cue.
+  const prevRound = useRef(sealedRound);
+  useEffect(() => {
+    if (sealedRound === 2 && prevRound.current !== 2) playReveal();
+    prevRound.current = sealedRound;
+  }, [sealedRound]);
+
   async function placeBid(amount: number) {
     setErr(null);
     try {
       await applyRoomAction(room.code, selfId, { type: "bid", amount });
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    }
+  }
+
+  async function setMax(amount: number) {
+    setErr(null);
+    try {
+      await applyRoomAction(room.code, selfId, { type: "set_max", amount });
+      setMaxInput("");
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    }
+    void refreshMyBids();
+  }
+
+  async function submitSealed(amount: number) {
+    setErr(null);
+    try {
+      await applyRoomAction(room.code, selfId, { type: "sealed_bid", amount });
+      setSealedInput("");
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    }
+    void refreshMyBids();
+  }
+
+  async function leftoverPick(entryId: string) {
+    setErr(null);
+    try {
+      await applyRoomAction(room.code, selfId, { type: "leftover_pick", entryId });
     } catch (e) {
       setErr(String((e as Error)?.message ?? e));
     }
@@ -418,28 +508,114 @@ export function AuctionDraft({
     }
   }
 
+  // Host escape hatch: abandon the auction mid-way and return everyone to
+  // the lobby's config screen. Players, order and config are kept; pool,
+  // picks, money and timers are cleared server-side by "cancel".
+  async function hostBackToConfig() {
+    if (!isHost) return;
+    if (
+      !confirm("Take everyone back to draft setup? This clears the current pool, picks and money.")
+    ) {
+      return;
+    }
+    setErr(null);
+    try {
+      await applyRoomAction(room.code, selfId, { type: "cancel" });
+    } catch (e) {
+      setErr(String((e as Error)?.message ?? e));
+    }
+  }
+
+  const clockLength = sealed
+    ? (room.config.sealedTimerSeconds ?? 15)
+    : noBidsYet
+      ? 10
+      : (room.config.auctionTimerSeconds ?? 30);
   const timerPct =
-    secondsLeft > 0 && room.auction_ends_at
-      ? Math.min(
-          100,
-          (secondsLeft / (noBidsYet ? 10 : (room.config.auctionTimerSeconds ?? 30))) * 100,
-        )
-      : 0;
+    secondsLeft > 0 && room.auction_ends_at ? Math.min(100, (secondsLeft / clockLength) * 100) : 0;
   const urgent = secondsLeft > 0 && secondsLeft <= 5;
+
+  // ---- Max bid (open auction) ----
+  const maxAmt = Number(maxInput);
+  const canSetMax =
+    !sealed &&
+    !!current &&
+    !pendingSwap &&
+    !roulette &&
+    !iHaveFolded &&
+    secondsLeft > 0 &&
+    (myCount < 6 || allowOverdraft);
+  const validMax =
+    maxInput !== "" &&
+    Number.isInteger(maxAmt) &&
+    maxAmt <= myMoney &&
+    (amTopBidder ? maxAmt >= bid : maxAmt > bid);
+
+  // ---- Sealed bid ----
+  const iAmTied = !!tied?.includes(selfId);
+  const sealedEligible =
+    sealedRound === 2 && tied
+      ? tied
+      : orderedIds.filter((pid) => (teamCounts.get(pid) ?? 0) < 6 && (money[pid] ?? 0) >= 1);
+  const canSealed =
+    sealed &&
+    !!current &&
+    !pendingReveal &&
+    !roulette &&
+    secondsLeft > 0 &&
+    (sealedRound === 2 ? iAmTied : myCount < 6);
+  const sealedAmt = Number(sealedInput);
+  const validSealed =
+    sealedInput !== "" &&
+    Number.isInteger(sealedAmt) &&
+    sealedAmt >= (sealedRound === 2 ? sealedMin : 1) &&
+    sealedAmt <= myMoney;
+  const sealedStatus =
+    sealedRound === 2 && !iAmTied
+      ? "You're not in this tiebreak."
+      : myCount >= 6
+        ? "Your team is full."
+        : myHidden.sealed === null
+          ? "Hidden from everyone until the window closes."
+          : "Locked in. You can change it until time's up.";
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-xl font-bold">💰 Auction Draft</h2>
-        <span className="text-xs text-muted-foreground">
-          {queue.length} left in queue · {revealAll ? "pool revealed" : "revealed as auctioned"}
-        </span>
+        <h2 className="text-xl font-bold">{sealed ? "🤫 Sealed Bid Draft" : "💰 Auction Draft"}</h2>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted-foreground">
+            {inLeftover
+              ? `Leftover draft · ${unsold.length} in the pile`
+              : `${queue.length} left in queue · ${unsold.length} unsold · ${
+                  revealAll ? "pool revealed" : "revealed as auctioned"
+                }`}
+          </span>
+          {isHost && (
+            <button
+              onClick={hostBackToConfig}
+              className="rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
+            >
+              Back to setup
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[1fr_320px]">
         {/* ---------------- Spotlight ---------------- */}
         <section className="relative overflow-hidden rounded-2xl border-2 border-accent/50 bg-card p-5">
-          {pendingSwap ? (
+          {inLeftover ? (
+            <LeftoverPanel
+              unsold={unsold.map((id) => byEntryId.get(id)).filter(Boolean) as DraftEntry[]}
+              leftoverQueue={leftoverQueue}
+              selfId={selfId}
+              isHost={isHost}
+              nameOf={nameOf}
+              colorOf={colorOf}
+              onPick={(id) => void leftoverPick(id)}
+            />
+          ) : pendingSwap ? (
             <SwapPanel
               pendingSwap={pendingSwap}
               selfId={selfId}
@@ -451,118 +627,270 @@ export function AuctionDraft({
           ) : current ? (
             <div key={revealKey} className="auction-reveal">
               <SpotlightMon entry={current} />
-              {/* Bid bar */}
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/50 p-3">
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
-                    {noBidsYet ? "Opening price" : "Current bid"}
+              {sealed ? (
+                <div className="mt-4 space-y-3">
+                  {sealedRound === 2 && tied && (
+                    <div className="rounded-xl border-2 border-accent bg-accent/10 p-3">
+                      <div className="text-sm font-black text-accent">Tie at ${sealedMin}!</div>
+                      <div className="text-[12px] text-muted-foreground">
+                        {tied.map((pid) => nameOf(pid)).join(" vs ")} —{" "}
+                        {iAmTied
+                          ? `bid $${sealedMin} or more. Standing keeps your $${sealedMin}; tie again and the wheel decides.`
+                          : "tiebreak round, only they can bid."}
+                      </div>
+                    </div>
+                  )}
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/50 p-3">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        Your sealed bid
+                      </div>
+                      <div className="text-2xl font-black tabular-nums text-accent">
+                        {myHidden.sealed === null
+                          ? "—"
+                          : myHidden.sealed === 0
+                            ? "Pass"
+                            : `$${myHidden.sealed}`}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">{sealedStatus}</div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="number"
+                        min={sealedRound === 2 ? sealedMin : 1}
+                        max={myMoney}
+                        value={sealedInput}
+                        onChange={(e) => setSealedInput(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && canSealed && validSealed) {
+                            void submitSealed(sealedAmt);
+                          }
+                        }}
+                        placeholder="$"
+                        className="w-20 rounded-lg border border-border bg-input px-2 py-2 text-center text-sm tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        disabled={!canSealed || !validSealed}
+                        onClick={() => void submitSealed(sealedAmt)}
+                        className="rounded-lg bg-accent px-3 py-2 text-sm font-bold text-accent-foreground transition hover:brightness-110 active:scale-95 disabled:opacity-35"
+                      >
+                        {myHidden.sealed === null ? "Submit" : "Change"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canSealed}
+                        onClick={() => void submitSealed(0)}
+                        className="rounded-lg border border-primary/50 bg-primary/10 px-3 py-2 text-sm font-bold text-primary transition hover:bg-primary/20 active:scale-95 disabled:opacity-35"
+                      >
+                        {sealedRound === 2 ? `Stand on $${sealedMin}` : "Pass"}
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-2xl font-black tabular-nums text-accent">
-                    ${noBidsYet ? 1 : bid}
-                  </div>
-                  <div className="text-[11px] text-muted-foreground">
-                    {noBidsYet ? (
-                      "No bids yet — goes unsold at 0:00"
-                    ) : (
-                      <>
-                        Held by{" "}
-                        <span className="font-semibold" style={{ color: colorOf(bidder) }}>
-                          {nameOf(bidder)}
+                  <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                    <span className="text-muted-foreground">Bids in:</span>
+                    {sealedEligible.map((pid) => {
+                      const done = submitted.includes(pid);
+                      return (
+                        <span
+                          key={pid}
+                          className={`rounded-full border px-2 py-0.5 ${
+                            done
+                              ? "border-accent/60 bg-accent/10 text-foreground"
+                              : "border-border text-muted-foreground"
+                          }`}
+                        >
+                          <span style={{ color: colorOf(pid) }}>●</span> {nameOf(pid)}{" "}
+                          {done ? "✓" : "…"}
                         </span>
-                      </>
-                    )}
+                      );
+                    })}
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-baseline justify-between text-[11px]">
+                      <span className="uppercase tracking-wider text-muted-foreground">
+                        {sealedRound === 2 ? "Tiebreak window" : "Bid window"}
+                      </span>
+                      <span
+                        className={`text-lg font-black tabular-nums ${urgent ? "animate-pulse text-primary" : ""}`}
+                      >
+                        {secondsLeft.toFixed(1)}s
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className={`h-full transition-[width] duration-200 ${urgent ? "bg-primary" : "bg-accent"}`}
+                        style={{ width: `${timerPct}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      Highest bid wins and pays what they bid. All bids are revealed when the window
+                      closes. No bids → the leftover pile.
+                    </p>
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5">
-                  {[1, 5, 10].map((inc) => {
-                    const next = (noBidsYet ? 0 : bid) + inc;
-                    return (
-                      <button
-                        key={inc}
-                        type="button"
-                        disabled={!canBid || next > myMoney}
-                        onClick={() => placeBid(next)}
-                        className="rounded-lg border border-accent/50 bg-accent/10 px-3 py-2 text-sm font-bold text-accent transition hover:bg-accent/25 active:scale-95 disabled:opacity-35"
-                      >
-                        +${inc}
-                      </button>
-                    );
-                  })}
-                  <div className="flex items-center gap-1">
+              ) : (
+                <>
+                  {/* Bid bar */}
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/50 p-3">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                        {noBidsYet ? "Opening price" : "Current bid"}
+                      </div>
+                      <div className="text-2xl font-black tabular-nums text-accent">
+                        ${noBidsYet ? 1 : bid}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">
+                        {noBidsYet ? (
+                          "No bids yet — goes to the leftover pile at 0:00"
+                        ) : (
+                          <>
+                            Held by{" "}
+                            <span className="font-semibold" style={{ color: colorOf(bidder) }}>
+                              {nameOf(bidder)}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      {[1, 5, 10].map((inc) => {
+                        const next = (noBidsYet ? 0 : bid) + inc;
+                        return (
+                          <button
+                            key={inc}
+                            type="button"
+                            disabled={!canBid || next > myMoney}
+                            onClick={() => placeBid(next)}
+                            className="rounded-lg border border-accent/50 bg-accent/10 px-3 py-2 text-sm font-bold text-accent transition hover:bg-accent/25 active:scale-95 disabled:opacity-35"
+                          >
+                            +${inc}
+                          </button>
+                        );
+                      })}
+                      <div className="flex items-center gap-1">
+                        <input
+                          type="number"
+                          min={bid + 1}
+                          max={myMoney}
+                          value={customBid}
+                          onChange={(e) => setCustomBid(e.target.value)}
+                          placeholder="$"
+                          className="w-16 rounded-lg border border-border bg-input px-2 py-2 text-center text-sm tabular-nums"
+                        />
+                        <button
+                          type="button"
+                          disabled={
+                            !canBid ||
+                            !customBid ||
+                            Number(customBid) <= bid ||
+                            Number(customBid) > myMoney
+                          }
+                          onClick={() => {
+                            void placeBid(Number(customBid));
+                            setCustomBid("");
+                          }}
+                          className="rounded-lg bg-accent px-3 py-2 text-sm font-bold text-accent-foreground transition hover:brightness-110 active:scale-95 disabled:opacity-35"
+                        >
+                          Bid
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                  {/* Max bid row */}
+                  <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg border border-border/60 bg-background/30 px-3 py-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      Max bid
+                    </span>
                     <input
                       type="number"
-                      min={bid + 1}
+                      min={amTopBidder ? bid : bid + 1}
                       max={myMoney}
-                      value={customBid}
-                      onChange={(e) => setCustomBid(e.target.value)}
+                      value={maxInput}
+                      onChange={(e) => setMaxInput(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" && canSetMax && validMax) void setMax(maxAmt);
+                      }}
                       placeholder="$"
-                      className="w-16 rounded-lg border border-border bg-input px-2 py-2 text-center text-sm tabular-nums"
+                      className="w-16 rounded-lg border border-border bg-input px-2 py-1.5 text-center text-sm tabular-nums"
                     />
                     <button
                       type="button"
-                      disabled={
-                        !canBid ||
-                        !customBid ||
-                        Number(customBid) <= bid ||
-                        Number(customBid) > myMoney
-                      }
-                      onClick={() => {
-                        void placeBid(Number(customBid));
-                        setCustomBid("");
-                      }}
-                      className="rounded-lg bg-accent px-3 py-2 text-sm font-bold text-accent-foreground transition hover:brightness-110 active:scale-95 disabled:opacity-35"
+                      disabled={!canSetMax || !validMax}
+                      onClick={() => void setMax(maxAmt)}
+                      className="rounded-lg border border-accent/50 bg-accent/10 px-3 py-1.5 text-xs font-bold text-accent transition hover:bg-accent/25 active:scale-95 disabled:opacity-35"
                     >
-                      Bid
+                      Set max
+                    </button>
+                    {myHidden.max !== null && (
+                      <span className="text-[11px]">
+                        Yours:{" "}
+                        <span className="font-bold tabular-nums text-accent">${myHidden.max}</span>
+                        {!amTopBidder && canSetMax && (
+                          <button
+                            type="button"
+                            onClick={() => void setMax(0)}
+                            className="ml-1 text-muted-foreground underline hover:text-foreground"
+                          >
+                            clear
+                          </button>
+                        )}
+                      </span>
+                    )}
+                    <span className="ml-auto text-[10px] text-muted-foreground">
+                      Auto-bids $1 over anyone else, up to your max. Hidden from others.
+                    </span>
+                  </div>
+                  {/* Fold row */}
+                  <div className="mt-2 flex items-center justify-between gap-2">
+                    <span className="text-[10px] text-muted-foreground">
+                      {iHaveFolded
+                        ? myMoney <= bid
+                          ? "Out of money for this one — folded automatically."
+                          : "You folded — out until the next mon."
+                        : amTopBidder
+                          ? "You hold the top bid."
+                          : "Not interested? Fold. If everyone folds, it ends right away."}
+                    </span>
+                    <span className="ml-auto whitespace-nowrap text-[10px] text-muted-foreground">
+                      {contenders === 0 ? "nobody else can bid" : `${contenders} still able to bid`}
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!canFold}
+                      onClick={() => void fold()}
+                      className="rounded-lg border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/20 active:scale-95 disabled:opacity-35"
+                    >
+                      {iHaveFolded ? "Folded" : "Fold"}
                     </button>
                   </div>
-                </div>
-              </div>
-              {/* Fold row */}
-              <div className="mt-2 flex items-center justify-between gap-2">
-                <span className="text-[10px] text-muted-foreground">
-                  {iHaveFolded
-                    ? myMoney <= bid
-                      ? "Out of money for this one — folded automatically."
-                      : "You folded — out until the next mon."
-                    : amTopBidder
-                      ? "You hold the top bid."
-                      : "Not interested? Fold to speed things up."}
-                </span>
-                <span className="ml-auto whitespace-nowrap text-[10px] text-muted-foreground">
-                  {contenders === 0 ? "nobody else can bid" : `${contenders} still able to bid`}
-                </span>
-                <button
-                  type="button"
-                  disabled={!canFold}
-                  onClick={() => void fold()}
-                  className="rounded-lg border border-primary/50 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary transition hover:bg-primary/20 active:scale-95 disabled:opacity-35"
-                >
-                  {iHaveFolded ? "Folded" : "Fold"}
-                </button>
-              </div>
-              {/* Countdown */}
-              <div className="mt-3">
-                <div className="mb-1 flex items-baseline justify-between text-[11px]">
-                  <span className="uppercase tracking-wider text-muted-foreground">
-                    {noBidsYet ? "No-bid window" : "Auction clock"}
-                  </span>
-                  <span
-                    className={`text-lg font-black tabular-nums ${urgent ? "animate-pulse text-primary" : ""}`}
-                  >
-                    {secondsLeft.toFixed(1)}s
-                  </span>
-                </div>
-                <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
-                  <div
-                    className={`h-full transition-[width] duration-200 ${urgent ? "bg-primary" : "bg-accent"}`}
-                    style={{ width: `${timerPct}%` }}
-                  />
-                </div>
-                <p className="mt-1 text-[10px] text-muted-foreground">
-                  Any bid with under 10s left resets the clock to 10s.
-                  {myCount >= 6 && allowOverdraft && " Your team is full — winning forces a swap."}
-                </p>
-              </div>
+                  {/* Countdown */}
+                  <div className="mt-3">
+                    <div className="mb-1 flex items-baseline justify-between text-[11px]">
+                      <span className="uppercase tracking-wider text-muted-foreground">
+                        {noBidsYet ? "No-bid window" : "Auction clock"}
+                      </span>
+                      <span
+                        className={`text-lg font-black tabular-nums ${urgent ? "animate-pulse text-primary" : ""}`}
+                      >
+                        {secondsLeft.toFixed(1)}s
+                      </span>
+                    </div>
+                    <div className="h-2 w-full overflow-hidden rounded-full bg-secondary">
+                      <div
+                        className={`h-full transition-[width] duration-200 ${urgent ? "bg-primary" : "bg-accent"}`}
+                        style={{ width: `${timerPct}%` }}
+                      />
+                    </div>
+                    <p className="mt-1 text-[10px] text-muted-foreground">
+                      Any bid with under 10s left resets the clock to 10s.
+                      {myCount >= 6 &&
+                        allowOverdraft &&
+                        " Your team is full — winning forces a swap."}
+                    </p>
+                  </div>
+                </>
+              )}
             </div>
           ) : (
             <div className="py-10 text-center text-sm text-muted-foreground">
@@ -574,7 +902,7 @@ export function AuctionDraft({
           {roulette && (
             <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-4 overflow-hidden px-4 py-4 bg-background/92 backdrop-blur-sm">
               <div className="text-xs font-bold uppercase tracking-[0.3em] text-muted-foreground">
-                No bids — fate decides!
+                {last?.candidates ? "Tied again — the wheel decides!" : "Fate decides!"}
               </div>
               <div className="relative flex items-center justify-center">
                 <div
@@ -643,9 +971,17 @@ export function AuctionDraft({
                     <span className="truncate">
                       {nameOf(pid)}
                       {isMe && <span className="ml-1 text-[10px] text-muted-foreground">you</span>}
-                      {isTop && <span className="ml-1 text-[10px] text-accent">top bid</span>}
-                      {folded.includes(pid) && !isTop && (
+                      {!sealed && isTop && (
+                        <span className="ml-1 text-[10px] text-accent">top bid</span>
+                      )}
+                      {!sealed && folded.includes(pid) && !isTop && (
                         <span className="ml-1 text-[10px] text-muted-foreground">folded</span>
+                      )}
+                      {sealed && !inLeftover && submitted.includes(pid) && (
+                        <span className="ml-1 text-[10px] text-accent">bid in ✓</span>
+                      )}
+                      {inLeftover && leftoverQueue[0] === pid && (
+                        <span className="ml-1 text-[10px] text-accent">picking</span>
                       )}
                     </span>
                     <span className="ml-auto whitespace-nowrap text-[11px] tabular-nums text-muted-foreground">
@@ -660,37 +996,39 @@ export function AuctionDraft({
             </ul>
           </section>
 
-          <section className="rounded-2xl border border-border bg-card p-3">
-            <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-              Bid history
-            </div>
-            {history.length === 0 ? (
-              <p className="text-[11px] text-muted-foreground">
-                No bids yet on this mon. Newest bids show at the top.
-              </p>
-            ) : (
-              <ul className="max-h-40 space-y-1 overflow-y-auto">
-                {history.map((h, i) => (
-                  <li
-                    key={h.key}
-                    className={`flex items-center gap-2 text-[12px] ${
-                      i === 0 ? "font-bold" : "text-muted-foreground"
-                    }`}
-                  >
-                    <span
-                      className="h-2 w-2 shrink-0 rounded-full"
-                      style={{ backgroundColor: colorOf(h.pid) }}
-                      aria-hidden
-                    />
-                    <span className="truncate">{nameOf(h.pid)}</span>
-                    <span className="ml-auto whitespace-nowrap tabular-nums text-accent">
-                      ${h.amount}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </section>
+          {!sealed && !inLeftover && (
+            <section className="rounded-2xl border border-border bg-card p-3">
+              <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
+                Bid history
+              </div>
+              {history.length === 0 ? (
+                <p className="text-[11px] text-muted-foreground">
+                  No bids yet on this mon. Newest bids show at the top.
+                </p>
+              ) : (
+                <ul className="max-h-40 space-y-1 overflow-y-auto">
+                  {history.map((h, i) => (
+                    <li
+                      key={h.key}
+                      className={`flex items-center gap-2 text-[12px] ${
+                        i === 0 ? "font-bold" : "text-muted-foreground"
+                      }`}
+                    >
+                      <span
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: colorOf(h.pid) }}
+                        aria-hidden
+                      />
+                      <span className="truncate">{nameOf(h.pid)}</span>
+                      <span className="ml-auto whitespace-nowrap tabular-nums text-accent">
+                        ${h.amount}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
 
           {last && !roulette && (
             <section className="rounded-2xl border border-border bg-card p-3 text-[12px]">
@@ -699,18 +1037,51 @@ export function AuctionDraft({
               </div>
               {last.skipped ? (
                 <span className="text-muted-foreground">
-                  {byEntryId.get(last.entry)?.name ?? "?"} went unsold — skipped.
+                  {byEntryId.get(last.entry)?.name ?? "?"} got no bids — to the leftover pile.
                 </span>
               ) : (
                 <span>
                   <span className="font-semibold">{byEntryId.get(last.entry)?.name ?? "?"}</span> →{" "}
                   <span className="font-semibold">{nameOf(last.player)}</span>{" "}
-                  {last.random ? (
-                    <span className="text-accent">(random assign)</span>
+                  {last.leftover ? (
+                    <span className="text-accent">(leftover pick)</span>
+                  ) : last.random ? (
+                    <span className="tabular-nums text-accent">
+                      for ${last.price} (won on the wheel)
+                    </span>
                   ) : (
                     <span className="tabular-nums text-accent">for ${last.price}</span>
                   )}
                 </span>
+              )}
+              {/* Sealed mode: the reveal of every bid in the deciding round. */}
+              {last.bids && Object.keys(last.bids).length > 0 && (
+                <ul className="mt-2 space-y-0.5">
+                  {last.round === 2 && (
+                    <li className="text-[10px] uppercase tracking-wider text-muted-foreground">
+                      Tiebreak bids
+                    </li>
+                  )}
+                  {Object.entries(last.bids)
+                    .sort((x, y) => y[1] - x[1])
+                    .map(([pid, amt]) => (
+                      <li key={pid} className="flex items-center gap-2">
+                        <span
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: colorOf(pid) }}
+                          aria-hidden
+                        />
+                        <span className="truncate">{nameOf(pid)}</span>
+                        <span
+                          className={`ml-auto tabular-nums ${
+                            pid === last.player ? "font-bold text-accent" : "text-muted-foreground"
+                          }`}
+                        >
+                          {amt > 0 ? `$${amt}` : "pass"}
+                        </span>
+                      </li>
+                    ))}
+                </ul>
               )}
             </section>
           )}
@@ -931,6 +1302,86 @@ function SpotlightMon({ entry }: { entry: DraftEntry }) {
               ))}
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+// ---------------- Leftover draft panel ----------------
+// Once the queue is done, mons nobody bid on are drafted for free, one pick
+// per player per round (most money, then fewest mons, then random). The host
+// can pick on behalf of whoever is up so an AFK player can't stall the room.
+
+function LeftoverPanel({
+  unsold,
+  leftoverQueue,
+  selfId,
+  isHost,
+  nameOf,
+  colorOf,
+  onPick,
+}: {
+  unsold: DraftEntry[];
+  leftoverQueue: string[];
+  selfId: string;
+  isHost: boolean;
+  nameOf: (pid: string | null | undefined) => string;
+  colorOf: (pid: string | null | undefined) => string;
+  onPick: (entryId: string) => void;
+}) {
+  const picker = leftoverQueue[0] ?? null;
+  const myTurn = picker === selfId;
+  const canPick = !!picker && (myTurn || isHost);
+
+  return (
+    <div>
+      <div className="text-[11px] uppercase tracking-widest text-accent">Leftover draft</div>
+      <h3 className="mt-1 text-xl font-black">
+        {myTurn ? (
+          "Your pick!"
+        ) : (
+          <>
+            <span style={{ color: colorOf(picker) }}>{nameOf(picker)}</span> is picking…
+          </>
+        )}
+      </h3>
+      <p className="mt-1 text-[12px] text-muted-foreground">
+        These went unsold, so they're free. Each round, the player with the most money left picks
+        first, then fewest mons, then random.
+        {isHost && !myTurn && " As host, you can pick for them."}
+      </p>
+      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
+        <span className="text-muted-foreground">This round:</span>
+        {leftoverQueue.map((pid, i) => (
+          <span
+            key={pid}
+            className={`rounded-full border px-2 py-0.5 ${
+              i === 0 ? "border-accent bg-accent/10 font-semibold" : "border-border"
+            }`}
+          >
+            <span style={{ color: colorOf(pid) }}>●</span> {nameOf(pid)}
+          </span>
+        ))}
+      </div>
+      <div className="mt-3 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
+        {unsold.map((e) => (
+          <button
+            key={e.id}
+            type="button"
+            disabled={!canPick}
+            onClick={() => onPick(e.id)}
+            title={e.isMega ? `${e.name} (Mega)` : e.name}
+            className={`group flex flex-col items-center rounded-lg border border-border bg-background/40 p-2 transition enabled:hover:border-accent enabled:hover:bg-accent/10 disabled:cursor-default ${
+              e.shiny ? "shiny-frame !border-transparent" : ""
+            }`}
+          >
+            <HoverSprite entry={e} className="h-14 w-14 object-contain" />
+            <span className="mt-1 w-full truncate text-[10px]">
+              {e.name}
+              {e.isMega && <span className="ml-0.5 text-accent">M</span>}
+            </span>
+          </button>
+        ))}
       </div>
     </div>
   );

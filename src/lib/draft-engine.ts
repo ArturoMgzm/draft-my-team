@@ -18,7 +18,7 @@ export type FormOption = { slug: string; name: string };
 
 export type PickOrder = "sequential" | "snake";
 export type MegaMode = "exact" | "atleast";
-export type DraftMode = "standard" | "auction";
+export type DraftMode = "standard" | "auction" | "sealed";
 export type RevealMode = "auction" | "roll";
 
 export type Config = {
@@ -28,8 +28,12 @@ export type Config = {
   megaMode: MegaMode;
   pickOrder: PickOrder;
   splitForms: boolean;
-  /** Standard turn-based draft vs money-based auction (multiplayer only). */
+  /** Standard turn-based draft, open money auction, or sealed-bid auction
+   * (the bidding modes are multiplayer only). */
   draftMode?: DraftMode;
+  /** Sealed-bid mode: seconds everyone gets to submit their hidden bid on
+   * each mon (and on a tiebreak round). Closes early once all have bid. */
+  sealedTimerSeconds?: number;
   /** Auction mode: per-Pokémon auction clock, started by the first bid.
    * (Every mon also opens with a fixed 10s no-bid window first.) */
   auctionTimerSeconds?: number;
@@ -72,6 +76,7 @@ export const DEFAULT_CONFIG: Config = {
   splitForms: true,
   draftMode: "standard",
   auctionTimerSeconds: 30,
+  sealedTimerSeconds: 15,
   revealMode: "auction",
   allowOverdraft: false,
   startingBudget: 100,
@@ -171,6 +176,72 @@ export function buildNonMegaEntries(cfg: Config): DraftEntry[] {
 // from — so the picker grid reads consistently.
 export function buildAllEntries(cfg: Config): DraftEntry[] {
   return [...buildNonMegaEntries(cfg), ...buildMegaCapableEntries(cfg)];
+}
+
+// Ids of every entry the current config can actually produce. Guarantee/ban
+// lists can hold ids that no longer resolve (a legendary while legendaries
+// are excluded, say) — those are kept so they come back if the setting is
+// flipped back, but must never count toward the guarantee cap.
+export function liveEntryIds(cfg: Config): Set<string> {
+  return new Set(buildAllEntries(cfg).map((e) => e.id));
+}
+
+// Entry ids for multi-form species change shape with the Forms setting
+// ("b:rotom" unified vs "f:rotom:rotom-wash" split), so flipping it would
+// orphan every guarantee and ban on those species. This carries them over:
+//  - to split: a guaranteed species guarantees its base form; a banned
+//    species bans every form.
+//  - to unified: any guaranteed form guarantees the species; the species is
+//    banned only if every one of its forms was (no over-banning).
+// Mega-capable species only ever have "m:" ids, which don't change.
+export function remapPoolIdsForForms(
+  cfg: Config,
+  toSplit: boolean,
+): Pick<Config, "customPool" | "bannedPool"> {
+  const multi = new Map(
+    getRegulation(cfg.regulation)
+      .pool.filter((s) => !s.mega && s.forms && s.forms.length > 0)
+      .map((s) => [s.slug, s]),
+  );
+  const dedupe = (ids: string[]) => [...new Set(ids)];
+  const guarantees = cfg.customPool ?? [];
+  const bans = cfg.bannedPool ?? [];
+  let customPool: string[];
+  let bannedPool: string[];
+
+  if (toSplit) {
+    customPool = guarantees.map((id) => {
+      const sp = id.startsWith("b:") ? multi.get(id.slice(2)) : undefined;
+      if (!sp?.forms) return id;
+      const base = sp.forms.find((f) => f.slug === sp.slug) ?? sp.forms[0];
+      return `f:${sp.slug}:${base.slug}`;
+    });
+    bannedPool = bans.flatMap((id) => {
+      const sp = id.startsWith("b:") ? multi.get(id.slice(2)) : undefined;
+      if (!sp?.forms) return [id];
+      return sp.forms.map((f) => `f:${sp.slug}:${f.slug}`);
+    });
+  } else {
+    const speciesOf = (id: string) => (id.startsWith("f:") ? id.split(":")[1] : null);
+    customPool = guarantees.map((id) => {
+      const key = speciesOf(id);
+      return key && multi.has(key) ? `b:${key}` : id;
+    });
+    const banned = new Set(bans);
+    bannedPool = bans.flatMap((id) => {
+      const key = speciesOf(id);
+      const sp = key ? multi.get(key) : undefined;
+      if (!sp?.forms) return [id];
+      const allBanned = sp.forms.every((f) => banned.has(`f:${sp.slug}:${f.slug}`));
+      return allBanned ? [`b:${sp.slug}`] : [];
+    });
+  }
+
+  customPool = dedupe(customPool);
+  // Guarantees win over bans.
+  const guaranteed = new Set(customPool);
+  bannedPool = dedupe(bannedPool).filter((id) => !guaranteed.has(id));
+  return { customPool, bannedPool };
 }
 
 export function buildMegaCapableEntries(cfg: Config): DraftEntry[] {

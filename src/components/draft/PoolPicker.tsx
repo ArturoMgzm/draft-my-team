@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { buildAllEntries, type Config, type DraftEntry } from "@/lib/draft-engine";
+import { buildAllEntries, liveEntryIds, type Config, type DraftEntry } from "@/lib/draft-engine";
 import { HoverSprite } from "./HoverSprite";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
@@ -58,8 +58,11 @@ export function PoolPicker({
     [cfg.bannedPool, byId],
   );
 
+  // Counts use only guarantees that resolve under the current settings —
+  // the list can also hold ids hidden by them (e.g. a legendary while
+  // legendaries are excluded), and those must not eat pool slots.
   const randomSlots = Math.max(0, totalNeeded - selectedEntries.length);
-  const atCapacity = selected.size >= totalNeeded;
+  const atCapacity = selectedEntries.length >= totalNeeded;
 
   // Guarantee and ban are mutually exclusive: setting one clears the other.
   function toggleGuarantee(entry: DraftEntry) {
@@ -71,7 +74,9 @@ export function PoolPicker({
         return { ...c, customPool: cur.filter((id) => id !== entry.id), bannedPool: bans };
       }
       // Ignore clicks that would guarantee more mons than the pool holds.
-      if (cur.length >= c.players * 6 + c.extras) return { ...c, bannedPool: bans };
+      const live = liveEntryIds(c);
+      const liveCount = cur.filter((id) => live.has(id)).length;
+      if (liveCount >= c.players * 6 + c.extras) return { ...c, bannedPool: bans };
       return { ...c, customPool: [...cur, entry.id], bannedPool: bans };
     });
   }
@@ -107,14 +112,17 @@ export function PoolPicker({
     setCfg((c) => {
       const need = c.players * 6 + c.extras;
       const cur = c.customPool ?? [];
-      if (cur.length >= need) return c;
+      const all = buildAllEntries(c);
+      const live = new Set(all.map((e) => e.id));
+      const liveCount = cur.filter((id) => live.has(id)).length;
+      if (liveCount >= need) return c;
       const taken = new Set([...cur, ...(c.bannedPool ?? [])]);
-      const pool = buildAllEntries(c).filter((e) => !taken.has(e.id));
+      const pool = all.filter((e) => !taken.has(e.id));
       for (let i = pool.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
         [pool[i], pool[j]] = [pool[j], pool[i]];
       }
-      return { ...c, customPool: [...cur, ...pool.slice(0, need - cur.length).map((e) => e.id)] };
+      return { ...c, customPool: [...cur, ...pool.slice(0, need - liveCount).map((e) => e.id)] };
     });
   }
 

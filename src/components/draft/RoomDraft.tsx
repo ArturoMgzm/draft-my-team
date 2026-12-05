@@ -239,6 +239,12 @@ export function RoomDraft({
                 Undo last pick
               </button>
             )}
+            <button
+              onClick={hostBackToConfig}
+              className="ml-auto rounded-md border border-primary/40 bg-primary/10 px-2 py-1 text-primary hover:bg-primary/20"
+            >
+              Back to setup
+            </button>
           </div>
         )}
         <PoolGrid

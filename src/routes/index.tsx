@@ -295,7 +295,8 @@ function RoomMode({ code, onExit }: { code: string; onExit: () => void }) {
   if (room.status === "lobby") {
     return <Lobby room={room} players={players} selfId={selfId} onLeave={onExit} />;
   }
-  if (room.status === "drafting" && (room.config.draftMode ?? "standard") === "auction") {
+  const draftMode = room.config.draftMode ?? "standard";
+  if (room.status === "drafting" && (draftMode === "auction" || draftMode === "sealed")) {
     return <AuctionDraft room={room} players={players} selfId={selfId} />;
   }
   return <RoomDraft room={room} players={players} selfId={selfId} />;

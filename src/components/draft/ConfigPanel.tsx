@@ -9,6 +9,7 @@ import {
   DEFAULT_CONFIG,
   computeMegaMax,
   computeOverCapacity,
+  remapPoolIdsForForms,
 } from "@/lib/draft-engine";
 import { useEffect, useState } from "react";
 
@@ -38,7 +39,10 @@ export function ConfigPanel({
   const totalNeeded = cfg.players * 6 + cfg.extras;
   const megaMax = computeMegaMax(cfg, totalNeeded);
   const overCapacity = computeOverCapacity(cfg);
-  const isAuction = multiplayer && (cfg.draftMode ?? "standard") === "auction";
+  const mode = multiplayer ? (cfg.draftMode ?? "standard") : "standard";
+  const isAuction = mode === "auction";
+  const isSealed = mode === "sealed";
+  const isBidding = isAuction || isSealed;
 
   useEffect(() => {
     if (!readonly && cfg.megas > megaMax) setCfg((c) => ({ ...c, megas: megaMax }));
@@ -137,13 +141,18 @@ export function ConfigPanel({
               value={cfg.draftMode ?? "standard"}
               options={[
                 { value: "standard", label: "Standard", hint: "Take turns picking" },
-                { value: "auction", label: "Auction 💰", hint: "Bid money on every mon" },
+                { value: "auction", label: "Auction 💰", hint: "Open bidding on every mon" },
+                {
+                  value: "sealed",
+                  label: "Sealed bid 🤫",
+                  hint: "One hidden bid each, highest wins",
+                },
               ]}
               onChange={(v) => setCfg((c) => ({ ...c, draftMode: v as DraftMode }))}
             />
           </div>
         )}
-        {!isAuction && (
+        {!isBidding && (
           <div className="sm:col-span-2">
             <ToggleField
               label="Pick order"
@@ -156,17 +165,29 @@ export function ConfigPanel({
             />
           </div>
         )}
-        {isAuction && (
+        {isBidding && (
           <>
-            <NumberField
-              label="Auction timer (s)"
-              value={cfg.auctionTimerSeconds ?? 30}
-              min={5}
-              max={120}
-              emptyFallback={30}
-              onChange={(v) => setCfg((c) => ({ ...c, auctionTimerSeconds: v }))}
-              hint="Clock per mon, started by the first bid. Bids under 10s left reset it to 10s."
-            />
+            {isAuction ? (
+              <NumberField
+                label="Auction timer (s)"
+                value={cfg.auctionTimerSeconds ?? 30}
+                min={5}
+                max={120}
+                emptyFallback={30}
+                onChange={(v) => setCfg((c) => ({ ...c, auctionTimerSeconds: v }))}
+                hint="Clock per mon, started by the first bid. Bids under 10s left reset it to 10s."
+              />
+            ) : (
+              <NumberField
+                label="Bid window (s)"
+                value={cfg.sealedTimerSeconds ?? 15}
+                min={5}
+                max={60}
+                emptyFallback={15}
+                onChange={(v) => setCfg((c) => ({ ...c, sealedTimerSeconds: v }))}
+                hint="Time to submit a hidden bid on each mon. Closes early once everyone has bid."
+              />
+            )}
             <NumberField
               label="Starting budget"
               value={cfg.startingBudget ?? 100}
@@ -203,6 +224,10 @@ export function ConfigPanel({
                 onChange={(v) => setCfg((c) => ({ ...c, revealMode: v as RevealMode }))}
               />
             </div>
+          </>
+        )}
+        {isAuction && (
+          <>
             <div className="sm:col-span-2">
               <ToggleField
                 label="Overdrafting"
@@ -236,7 +261,14 @@ export function ConfigPanel({
               },
               { value: "unified", label: "Unified", hint: "All variants under one entry" },
             ]}
-            onChange={(v) => setCfg((c) => ({ ...c, splitForms: v === "split" }))}
+            onChange={(v) =>
+              setCfg((c) => {
+                const split = v === "split";
+                if (c.splitForms === split) return c;
+                // Carry guarantees/bans across — their ids change shape.
+                return { ...c, splitForms: split, ...remapPoolIdsForForms(c, split) };
+              })
+            }
           />
         </div>
         <div className="sm:col-span-2">
@@ -406,7 +438,7 @@ export function ToggleField({
       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
-      <div className="grid grid-cols-2 gap-2">
+      <div className={`grid gap-2 ${options.length >= 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {options.map((opt) => {
           const active = opt.value === value;
           return (

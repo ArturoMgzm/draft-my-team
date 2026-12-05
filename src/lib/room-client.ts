@@ -35,8 +35,8 @@ export type AuctionState = {
   money?: Record<string, number>;
   /** Set when an overdraft win is waiting for the winner to release a mon. */
   pending_swap?: { player: string; won: string } | null;
-  /** True while a random assignment's reveal animation plays; the next
-   * auction won't start until any client acks it. */
+  /** True while a wheel-spin reveal plays (a sealed-bid double tie); the
+   * next mon won't open until any client acks it. */
   pending_reveal?: boolean | null;
   /** Players who have folded on the current mon (cleared each new mon). */
   folded?: string[];
@@ -45,11 +45,42 @@ export type AuctionState = {
     entry: string;
     player: string | null;
     price: number;
+    /** Won on the wheel (sealed-bid double tie). */
     random: boolean;
+    /** Nobody bid: it went to the unsold pile. */
     skipped: boolean;
+    /** Taken for free in the leftover draft. */
+    leftover?: boolean;
+    /** Sealed mode: every bid in the deciding round, revealed (0 = pass). */
+    bids?: Record<string, number> | null;
+    /** Sealed mode: 1, or 2 when it went to a tiebreak. */
+    round?: number;
+    /** Wheel spins: the tied players the wheel chose between. */
+    candidates?: string[] | null;
   } | null;
   /** Bumps on every resolution so clients can detect state transitions. */
   seq?: number;
+  /** Mons nobody bid on; drafted for free in the leftover phase. */
+  unsold?: string[];
+  /** "leftover" once the queue is done and slots remain; null while bidding. */
+  phase?: "leftover" | null;
+  /** Leftover draft: who picks next, in order, for the current round. */
+  leftover_queue?: string[];
+  /** Sealed mode: players who have submitted a bid this round (amounts hidden). */
+  submitted?: string[];
+  /** Sealed mode: 1 normally, 2 during a tiebreak. */
+  round?: number;
+  /** Sealed tiebreak: the only players allowed to bid. */
+  tied?: string[] | null;
+  /** Sealed tiebreak: the tied amount, i.e. the minimum tiebreak bid. */
+  sealed_min?: number;
+  /** Sealed tiebreak: what the first round looked like. */
+  tie?: {
+    entry: string;
+    amount: number;
+    players: string[];
+    bids: Record<string, number>;
+  } | null;
 };
 
 export type RoomRow = {
@@ -96,6 +127,13 @@ export type RoomAction =
   | { type: "cancel" }
   | { type: "set_timer"; seconds: number | null }
   | { type: "bid"; amount: number }
+  /** Hidden max bid (proxy bidding); 0 clears it. */
+  | { type: "set_max"; amount: number }
+  /** Sealed mode: your one hidden bid for this round; 0 = pass. */
+  | { type: "sealed_bid"; amount: number }
+  /** Your own hidden max / sealed bid for the mon on the block. */
+  | { type: "my_bids" }
+  | { type: "leftover_pick"; entryId: string }
   | { type: "fold" }
   | { type: "resolve_auction" }
   | { type: "ack_reveal" }
