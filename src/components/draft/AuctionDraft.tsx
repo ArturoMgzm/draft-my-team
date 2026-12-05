@@ -430,6 +430,24 @@ export function AuctionDraft({
     return () => clearTimeout(id);
   }, [cantAfford, currentId, pendingSwapOpen, pendingReveal, room.code, selfId]);
 
+  // ---- Delayed max-bid answers (idempotent server-side) ----
+  // A rival's max bid answers a beat after the bid it beats, so that bid is
+  // actually seen. The server only records when the answer is due; like
+  // resolves, the host applies it on time and everyone else is a backup.
+  const proxyDue = auction.proxy_due ?? null;
+  useEffect(() => {
+    if (!proxyDue) return;
+    const due = new Date(proxyDue).getTime();
+    const delay = isHost ? 30 : 500 + Math.random() * 400;
+    const id = setTimeout(
+      () => {
+        void applyRoomAction(room.code, selfId, { type: "settle_proxy" }).catch(() => {});
+      },
+      Math.max(0, due - Date.now()) + delay,
+    );
+    return () => clearTimeout(id);
+  }, [proxyDue, isHost, room.code, selfId]);
+
   // ---- Resolve scheduling (idempotent server-side) ----
   useEffect(() => {
     if (!room.auction_ends_at || !currentId) return;
@@ -1336,34 +1354,32 @@ function LeftoverPanel({
   return (
     <div>
       <div className="text-[11px] uppercase tracking-widest text-accent">Leftover draft</div>
-      <h3 className="mt-1 text-xl font-black">
-        {myTurn ? (
-          "Your pick!"
-        ) : (
-          <>
-            <span style={{ color: colorOf(picker) }}>{nameOf(picker)}</span> is picking…
-          </>
-        )}
-      </h3>
-      <p className="mt-1 text-[12px] text-muted-foreground">
-        These went unsold, so they're free. Each round, the player with the most money left picks
-        first, then fewest mons, then random.
-        {isHost && !myTurn && " As host, you can pick for them."}
-      </p>
-      <div className="mt-2 flex flex-wrap items-center gap-1.5 text-[11px]">
-        <span className="text-muted-foreground">This round:</span>
-        {leftoverQueue.map((pid, i) => (
-          <span
-            key={pid}
-            className={`rounded-full border px-2 py-0.5 ${
-              i === 0 ? "border-accent bg-accent/10 font-semibold" : "border-border"
-            }`}
-          >
-            <span style={{ color: colorOf(pid) }}>●</span> {nameOf(pid)}
-          </span>
-        ))}
-      </div>
-      <div className="mt-3 grid max-h-80 grid-cols-3 gap-2 overflow-y-auto sm:grid-cols-5">
+      {/* Pick order for this round; the player picking now is highlighted. */}
+      <ol className="mt-2 flex flex-wrap items-center gap-1.5">
+        {leftoverQueue.map((pid, i) => {
+          const up = i === 0;
+          return (
+            <li key={pid} className="flex items-center gap-1.5">
+              {i > 0 && (
+                <span className="text-xs text-muted-foreground" aria-hidden>
+                  →
+                </span>
+              )}
+              <span
+                className={`rounded-full border px-3 py-1 text-sm ${
+                  up
+                    ? "border-accent bg-accent/15 font-bold text-foreground ring-1 ring-accent"
+                    : "border-border text-muted-foreground"
+                }`}
+              >
+                <span style={{ color: colorOf(pid) }}>●</span> {nameOf(pid)}
+                {pid === selfId && <span className="ml-1 text-[10px] opacity-70">you</span>}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <div className="mt-3 grid max-h-96 grid-cols-3 gap-2 overflow-y-auto pr-1 sm:grid-cols-4 xl:grid-cols-5">
         {unsold.map((e) => (
           <button
             key={e.id}
@@ -1371,14 +1387,17 @@ function LeftoverPanel({
             disabled={!canPick}
             onClick={() => onPick(e.id)}
             title={e.isMega ? `${e.name} (Mega)` : e.name}
-            className={`group flex flex-col items-center rounded-lg border border-border bg-background/40 p-2 transition enabled:hover:border-accent enabled:hover:bg-accent/10 disabled:cursor-default ${
+            className={`flex min-w-0 flex-col items-center rounded-lg border border-border bg-background/40 p-2 transition enabled:hover:border-accent enabled:hover:bg-accent/10 disabled:cursor-default ${
               e.shiny ? "shiny-frame !border-transparent" : ""
             }`}
           >
-            <HoverSprite entry={e} className="h-14 w-14 object-contain" />
-            <span className="mt-1 w-full truncate text-[10px]">
+            {/* HoverSprite fills its parent, so the parent sets the size. */}
+            <div className="h-16 w-16 shrink-0">
+              <HoverSprite entry={e} className="h-full w-full object-contain" />
+            </div>
+            <span className="mt-1 w-full truncate text-center text-[11px]">
               {e.name}
-              {e.isMega && <span className="ml-0.5 text-accent">M</span>}
+              {e.isMega && <span className="ml-0.5 font-bold text-accent">M</span>}
             </span>
           </button>
         ))}
@@ -1436,7 +1455,9 @@ function SwapPanel({
                 className="group flex w-20 flex-col items-center rounded-lg border border-border bg-background/40 p-2 transition hover:border-primary hover:bg-primary/10"
                 title={`Release ${e.name}`}
               >
-                <HoverSprite entry={e} className="h-12 w-12 object-contain" />
+                <div className="h-12 w-12 shrink-0">
+                  <HoverSprite entry={e} className="h-full w-full object-contain" />
+                </div>
                 <span className="mt-1 w-full truncate text-[10px] group-hover:text-primary">
                   {e.name}
                 </span>

@@ -141,10 +141,10 @@ export function ConfigPanel({
               value={cfg.draftMode ?? "standard"}
               options={[
                 { value: "standard", label: "Standard", hint: "Take turns picking" },
-                { value: "auction", label: "Auction 💰", hint: "Open bidding on every mon" },
+                { value: "auction", label: "Auction", hint: "Open bidding on every mon" },
                 {
                   value: "sealed",
-                  label: "Sealed bid 🤫",
+                  label: "Sealed bid",
                   hint: "One hidden bid each, highest wins",
                 },
               ]}
@@ -305,7 +305,7 @@ export function ConfigPanel({
             { value: "random", label: "Random roll", hint: "Auto-pick the pool for you" },
             {
               value: "custom",
-              label: "Curated 🎯",
+              label: "Curated",
               hint: "Ban or guarantee mons, randomize the rest",
             },
           ]}

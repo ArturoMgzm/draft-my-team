@@ -60,6 +60,10 @@ export type AuctionState = {
   } | null;
   /** Bumps on every resolution so clients can detect state transitions. */
   seq?: number;
+  /** When a rival's max bid will answer the current bid (ISO time). The
+   * answer is deliberately delayed a beat so the overruled bid is seen;
+   * clients call settle_proxy once it's due. */
+  proxy_due?: string | null;
   /** Mons nobody bid on; drafted for free in the leftover phase. */
   unsold?: string[];
   /** "leftover" once the queue is done and slots remain; null while bidding. */
@@ -133,6 +137,8 @@ export type RoomAction =
   | { type: "sealed_bid"; amount: number }
   /** Your own hidden max / sealed bid for the mon on the block. */
   | { type: "my_bids" }
+  /** Apply a pending max-bid answer once auction.proxy_due has passed. */
+  | { type: "settle_proxy" }
   | { type: "leftover_pick"; entryId: string }
   | { type: "fold" }
   | { type: "resolve_auction" }
