@@ -105,6 +105,46 @@ export type Database = {
         Args: { _action: Json; _code: string; _player_id: string }
         Returns: Json
       }
+      get_room: {
+        Args: { _code: string }
+        Returns: {
+          auction: NonNullable<Json>
+          auction_ends_at: string | null
+          code: string
+          config: NonNullable<Json>
+          created_at: string
+          host_id: string
+          host_override: boolean
+          picks: NonNullable<Json>
+          player_order: NonNullable<Json>
+          pool: NonNullable<Json>
+          status: string
+          timer_duration_seconds: number | null
+          timer_ends_at: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "rooms"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      get_room_players: {
+        Args: { _code: string }
+        Returns: {
+          joined_at: string
+          player_id: string
+          room_code: string
+          username: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "room_players"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
     }
     Enums: {
       [_ in never]: never
