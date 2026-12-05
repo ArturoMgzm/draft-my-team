@@ -1,0 +1,134 @@
+import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+
+// Patch notes, one entry per update. Unlisted: nothing links here, you reach
+// a page by its id (/patch-notes/<id>). Add a new key to publish another.
+
+type Section = { title: string; lines: string[] };
+type Notes = { title: string; date: string; sections: Section[] };
+
+const NOTES: Record<string, Notes> = {
+  "2026-12-04": {
+    title: "Minor update",
+    date: "12-04-2026",
+    sections: [
+      {
+        title: "General",
+        lines: [
+          "Added Regulation M-D. It is now the default regulation",
+          "Regulation M-C moved to Legacy",
+          "Added a Legendaries option to the main settings. When off, all Legendary and Mythical Pokémon are removed from the pool",
+          "Player count in a room is now set from the number of players who have joined and can no longer be edited",
+          "Host can now take everyone back to draft setup at any point during a draft",
+          "Removed emojis from Draft Configuration",
+        ],
+      },
+      {
+        title: "Regulation M-D",
+        lines: [
+          "Latias: Added to the pool. Mega Latias available",
+          "Latios: Added to the pool. Mega Latios available",
+          "Heatran: Added to the pool. Mega Heatran available",
+          "Regirock, Regice, Registeel, Regieleki, Regidrago, Regigigas: Added to the pool",
+          "Cobalion, Terrakion, Virizion: Added to the pool",
+          "Grumpig, Flygon, Zangoose, Seviper, Kecleon, Porygon-Z, Cryogonal, Grafaiai, Flamigo, Dondozo: Added to the pool",
+          "Tatsugiri: Added to the pool. All three forms are now a single entry. Mega Tatsugiri available",
+          "Greninja: Battle Bond form added",
+          "Added items: Choice Band, Choice Specs, Assault Vest, Weakness Policy, Adrenaline Orb, Mirror Herb, Toxic Orb, Flame Orb",
+        ],
+      },
+      {
+        title: "Auction",
+        lines: [
+          "If every player folds, the mon now resolves immediately instead of waiting out the timer",
+          "Added Max bids. Set a hidden maximum and the game will bid for you, one dollar at a time, up to that amount",
+          "Max bid responses are now delayed by 0.3 to 1 seconds so the outbid is visible",
+          "Lowering your max bid below the current price is no longer allowed",
+          "Pokémon nobody bids on are no longer randomly assigned to a player",
+          "Unsold Pokémon now go to a leftover pile",
+          "Added Leftover draft: once the auction ends, players with open slots pick from the leftover pile for free",
+          "Leftover draft order is set once when it starts (most money, then fewest Pokémon, then random) and repeats A, B, A, B. Players drop out as their team fills",
+          "If no remaining player can afford a bid or has an open slot, the rest of the queue goes straight to the leftover pile",
+          "Added the Usage stats button to the auction and leftover draft screens",
+        ],
+      },
+      {
+        title: "New Mode: Sealed Bid",
+        lines: [
+          "Every player submits one hidden bid per Pokémon. Highest bid wins",
+          "Winner pays their own bid",
+          "Ties go to a second round between the tied players. Minimum bid is the tied amount",
+          "If the second round also ties, the wheel decides",
+          "All bids are revealed after each Pokémon",
+          "Bid timer is configurable in draft setup (default 15 seconds)",
+        ],
+      },
+      {
+        title: "Bug Fixes",
+        lines: [
+          "Fixed config changes being lost when clicking quickly",
+          "Fixed hidden guaranteed Pokémon counting toward the Curated pool limit",
+          "Fixed the Forms toggle dropping guarantees and bans",
+          "Fixed the leftover draft screen layout",
+          "Fixed sprite sizing on the overdraft swap screen",
+          "Fixed the wheel cutting off player names",
+        ],
+      },
+    ],
+  },
+};
+
+export const Route = createFileRoute("/patch-notes/$id")({
+  loader: ({ params }) => {
+    const notes = NOTES[params.id];
+    if (!notes) throw notFound();
+    return notes;
+  },
+  head: ({ loaderData }) => ({
+    meta: [
+      { title: `${loaderData?.title ?? "Patch notes"} — Pokémon Champions Draft` },
+      { name: "robots", content: "noindex" },
+    ],
+  }),
+  component: PatchNotesPage,
+});
+
+function PatchNotesPage() {
+  const notes = Route.useLoaderData();
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="border-b border-border bg-card/40">
+        <div className="mx-auto flex max-w-3xl items-center justify-between px-6 py-4">
+          <Link to="/" className="text-sm font-semibold text-muted-foreground hover:text-accent">
+            ← Back to draft
+          </Link>
+          <span className="text-xs uppercase tracking-widest text-muted-foreground">
+            Patch notes
+          </span>
+        </div>
+      </header>
+      <main className="mx-auto max-w-3xl px-6 py-10">
+        <article className="rounded-lg border border-border bg-card/60 px-6 py-8 sm:px-10">
+          <div className="text-xs uppercase tracking-widest text-muted-foreground">
+            {notes.date}
+          </div>
+          <h1 className="mt-1 text-3xl font-black tracking-tight">{notes.title}</h1>
+          <div className="mt-8 space-y-8 text-[15px] leading-relaxed">
+            {notes.sections.map((s) => (
+              <section key={s.title}>
+                <h2 className="mb-2 font-bold text-accent">[ {s.title} ]</h2>
+                <ul className="space-y-0.5">
+                  {s.lines.map((line) => (
+                    <li key={line} className="flex gap-2">
+                      <span className="select-none text-muted-foreground">-</span>
+                      <span>{line}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
+          </div>
+        </article>
+      </main>
+    </div>
+  );
+}
