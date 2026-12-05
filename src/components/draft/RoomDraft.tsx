@@ -105,7 +105,8 @@ export function RoomDraft({
   async function hostRedraft() {
     if (!isHost) return;
     if (!confirm("Re-roll the pool and keep current players?")) return;
-    const pool = makePool(room.config);
+    // Size the pool to who's actually in the room, not a stored count.
+    const pool = makePool({ ...room.config, players: Math.max(1, orderedPlayers.length) });
     try {
       await applyRoomAction(room.code, selfId, { type: "redraft", pool });
       if (pool.some((e) => e.shiny)) playShinyChime();

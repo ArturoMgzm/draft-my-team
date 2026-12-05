@@ -133,12 +133,26 @@ export function Lobby({
       applyRoomAction(room.code, selfId, { type: "toggle_override", value: v }),
     );
 
+  // The player count is never typed in a room: it's whoever has joined. The
+  // host keeps the stored config in step (it sizes the pool and the curated
+  // pool's slots), and everyone renders the live count straight away.
+  const playerCount = Math.max(1, players.length);
+  useEffect(() => {
+    if (isHost && localCfg.players !== playerCount) {
+      updateConfig((c) => ({ ...c, players: playerCount }));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, playerCount, localCfg.players]);
+  const shownCfg =
+    localCfg.players === playerCount ? localCfg : { ...localCfg, players: playerCount };
+
   const begin = () => {
     void run("begin", async () => {
       // The server reads draft mode etc. from its stored config, so let any
-      // queued edits land before starting, then roll from the newest config.
+      // queued edits land before starting, then roll from the newest config
+      // sized to the players actually here.
       await writeChain.current;
-      const pool = makePool(latestCfg.current);
+      const pool = makePool({ ...latestCfg.current, players: playerCount });
       await applyRoomAction(room.code, selfId, { type: "begin", pool });
       if (pool.some((e) => e.shiny)) playShinyChime();
     });
@@ -155,7 +169,7 @@ export function Lobby({
       await applyRoomAction(room.code, selfId, { type: "cancel" });
     });
 
-  const overCapacity = computeOverCapacity(localCfg);
+  const overCapacity = computeOverCapacity(shownCfg);
   const enoughPlayers = players.length >= 2;
   const startDisabled = !enoughPlayers
     ? "Need at least 2 players"
@@ -183,7 +197,7 @@ export function Lobby({
         </div>
 
         <ConfigPanel
-          cfg={localCfg}
+          cfg={shownCfg}
           setCfg={updateConfig}
           readonly={!isHost}
           hideStart={!isHost}

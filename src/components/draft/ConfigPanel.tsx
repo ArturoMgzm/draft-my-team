@@ -100,15 +100,30 @@ export function ConfigPanel({
       </label>
 
       <fieldset disabled={readonly} className="grid gap-4 sm:grid-cols-2">
-        <NumberField
-          label="Players"
-          value={cfg.players}
-          min={1}
-          max={8}
-          emptyFallback={2}
-          onChange={(v) => setCfg((c) => ({ ...c, players: v }))}
-          hint="6 Picks per player"
-        />
+        {multiplayer ? (
+          // In a room the count is whoever has joined — not something to type.
+          <div className="flex flex-col gap-1">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Players
+            </span>
+            <div className="flex h-12 items-center justify-center rounded-xl border border-border bg-input/50 text-lg font-bold tabular-nums">
+              {cfg.players}
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              Everyone in the room · 6 picks each
+            </span>
+          </div>
+        ) : (
+          <NumberField
+            label="Players"
+            value={cfg.players}
+            min={1}
+            max={8}
+            emptyFallback={2}
+            onChange={(v) => setCfg((c) => ({ ...c, players: v }))}
+            hint="6 Picks per player"
+          />
+        )}
         <NumberField
           label="Extra options"
           value={cfg.extras}
