@@ -151,21 +151,14 @@ export async function applyRoomAction(code: string, playerId: string, action: Ro
 }
 
 export async function fetchRoom(code: string): Promise<RoomRow | null> {
-  const { data, error } = await supabase
-    .from("rooms")
-    .select("*")
-    .eq("code", code.toUpperCase())
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("get_room", { _code: code.toUpperCase() });
   if (error) throw error;
-  return data ? (data as unknown as RoomRow) : null;
+  const row = Array.isArray(data) ? data[0] : data;
+  return row ? (row as unknown as RoomRow) : null;
 }
 
 export async function fetchRoomPlayers(code: string): Promise<RoomPlayerRow[]> {
-  const { data, error } = await supabase
-    .from("room_players")
-    .select("*")
-    .eq("room_code", code.toUpperCase())
-    .order("joined_at", { ascending: true });
+  const { data, error } = await supabase.rpc("get_room_players", { _code: code.toUpperCase() });
   if (error) throw error;
   return (data ?? []) as RoomPlayerRow[];
 }

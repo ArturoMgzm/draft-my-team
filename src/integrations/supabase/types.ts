@@ -21,6 +21,7 @@ export type Database = {
           room_code: string
           username: string
         }
+        ComputedFields: never
         Insert: {
           joined_at?: string
           player_id: string
@@ -45,48 +46,49 @@ export type Database = {
       }
       rooms: {
         Row: {
-          auction: Json
+          auction: NonNullable<Json>
           auction_ends_at: string | null
           code: string
-          config: Json
+          config: NonNullable<Json>
           created_at: string
           host_id: string
           host_override: boolean
-          picks: Json
-          player_order: Json
-          pool: Json
+          picks: NonNullable<Json>
+          player_order: NonNullable<Json>
+          pool: NonNullable<Json>
           status: string
           timer_duration_seconds: number | null
           timer_ends_at: string | null
           updated_at: string
         }
+        ComputedFields: never
         Insert: {
-          auction?: Json
+          auction?: NonNullable<Json>
           auction_ends_at?: string | null
           code: string
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           host_id: string
           host_override?: boolean
-          picks?: Json
-          player_order?: Json
-          pool?: Json
+          picks?: NonNullable<Json>
+          player_order?: NonNullable<Json>
+          pool?: NonNullable<Json>
           status?: string
           timer_duration_seconds?: number | null
           timer_ends_at?: string | null
           updated_at?: string
         }
         Update: {
-          auction?: Json
+          auction?: NonNullable<Json>
           auction_ends_at?: string | null
           code?: string
-          config?: Json
+          config?: NonNullable<Json>
           created_at?: string
           host_id?: string
           host_override?: boolean
-          picks?: Json
-          player_order?: Json
-          pool?: Json
+          picks?: NonNullable<Json>
+          player_order?: NonNullable<Json>
+          pool?: NonNullable<Json>
           status?: string
           timer_duration_seconds?: number | null
           timer_ends_at?: string | null
@@ -102,6 +104,46 @@ export type Database = {
       apply_room_action: {
         Args: { _action: Json; _code: string; _player_id: string }
         Returns: Json
+      }
+      get_room: {
+        Args: { _code: string }
+        Returns: {
+          auction: NonNullable<Json>
+          auction_ends_at: string | null
+          code: string
+          config: NonNullable<Json>
+          created_at: string
+          host_id: string
+          host_override: boolean
+          picks: NonNullable<Json>
+          player_order: NonNullable<Json>
+          pool: NonNullable<Json>
+          status: string
+          timer_duration_seconds: number | null
+          timer_ends_at: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "rooms"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      get_room_players: {
+        Args: { _code: string }
+        Returns: {
+          joined_at: string
+          player_id: string
+          room_code: string
+          username: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "room_players"
+          isOneToOne: false
+          isSetofReturn: true
+        }
       }
     }
     Enums: {
@@ -121,12 +163,12 @@ export type Tables<
   DefaultSchemaTableNameOrOptions extends
     | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
         DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -150,11 +192,11 @@ export type TablesInsert<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -175,11 +217,11 @@ export type TablesUpdate<
   DefaultSchemaTableNameOrOptions extends
     | keyof DefaultSchema["Tables"]
     | { schema: keyof DatabaseWithoutInternals },
-  TableName extends DefaultSchemaTableNameOrOptions extends {
+  TableName extends (DefaultSchemaTableNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaTableNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -200,11 +242,11 @@ export type Enums<
   DefaultSchemaEnumNameOrOptions extends
     | keyof DefaultSchema["Enums"]
     | { schema: keyof DatabaseWithoutInternals },
-  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+  EnumName extends (DefaultSchemaEnumNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
-    : never = never,
+    : never) = never,
 > = DefaultSchemaEnumNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }
@@ -217,11 +259,11 @@ export type CompositeTypes<
   PublicCompositeTypeNameOrOptions extends
     | keyof DefaultSchema["CompositeTypes"]
     | { schema: keyof DatabaseWithoutInternals },
-  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+  CompositeTypeName extends (PublicCompositeTypeNameOrOptions extends {
     schema: keyof DatabaseWithoutInternals
   }
     ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
-    : never = never,
+    : never) = never,
 > = PublicCompositeTypeNameOrOptions extends {
   schema: keyof DatabaseWithoutInternals
 }

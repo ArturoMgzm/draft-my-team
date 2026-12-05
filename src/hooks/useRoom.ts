@@ -49,21 +49,7 @@ export function useRoom(code: string | null): RoomState & { refresh: () => void 
 
     const channel = supabase
       .channel(`room-${upper}`)
-      .on(
-        "postgres_changes",
-        { event: "*", schema: "public", table: "rooms", filter: `code=eq.${upper}` },
-        () => void load(),
-      )
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "room_players",
-          filter: `room_code=eq.${upper}`,
-        },
-        () => void load(),
-      )
+      .on("broadcast", { event: "changed" }, () => void load())
       .subscribe();
 
     return () => {
