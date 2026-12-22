@@ -11,6 +11,7 @@ import {
   computeOverCapacity,
   remapPoolIdsForForms,
 } from "@/lib/draft-engine";
+import { RB_MAX_POINTS, RB_MIN_POINTS } from "@/lib/random-battle";
 import { useEffect, useState } from "react";
 
 export { DEFAULT_CONFIG };
@@ -38,8 +39,10 @@ export function ConfigPanel({
 }) {
   const totalNeeded = cfg.players * 6 + cfg.extras;
   const megaMax = computeMegaMax(cfg, totalNeeded);
-  const overCapacity = computeOverCapacity(cfg);
   const mode = multiplayer ? (cfg.draftMode ?? "standard") : "standard";
+  const isRandom = mode === "random";
+  // Random Battle deals from the tier list, not a rolled pool.
+  const overCapacity = !isRandom && computeOverCapacity(cfg);
   const isAuction = mode === "auction";
   const isSealed = mode === "sealed";
   const isBidding = isAuction || isSealed;
@@ -53,7 +56,9 @@ export function ConfigPanel({
       <div>
         <h2 className="text-lg font-bold">Draft Configuration</h2>
         <p className="mt-1 text-xs text-muted-foreground">
-          Shared pool of {totalNeeded} Pokémon ({cfg.players * 6} slots + {cfg.extras} extras).
+          {isRandom
+            ? `A hidden team of 6 for each of the ${cfg.players} players.`
+            : `Shared pool of ${totalNeeded} Pokémon (${cfg.players * 6} slots + ${cfg.extras} extras).`}
         </p>
       </div>
 
@@ -124,31 +129,35 @@ export function ConfigPanel({
             hint="6 Picks per player"
           />
         )}
-        <NumberField
-          label="Extra options"
-          value={cfg.extras}
-          min={0}
-          max={50}
-          onChange={(v) => setCfg((c) => ({ ...c, extras: v }))}
-          hint="Bonus picks in shared pool"
-        />
-        <NumberField
-          label="Megas in pool"
-          value={cfg.megas}
-          min={0}
-          max={megaMax}
-          onChange={(v) => setCfg((c) => ({ ...c, megas: v }))}
-          hint={`Max ${megaMax}`}
-        />
-        <ToggleField
-          label="Mega count"
-          value={cfg.megaMode}
-          options={[
-            { value: "exact", label: "Exactly", hint: "Always X megas in pool" },
-            { value: "atleast", label: "At least", hint: "X guaranteed, more may roll" },
-          ]}
-          onChange={(v) => setCfg((c) => ({ ...c, megaMode: v as MegaMode }))}
-        />
+        {!isRandom && (
+          <>
+            <NumberField
+              label="Extra options"
+              value={cfg.extras}
+              min={0}
+              max={50}
+              onChange={(v) => setCfg((c) => ({ ...c, extras: v }))}
+              hint="Bonus picks in shared pool"
+            />
+            <NumberField
+              label="Megas in pool"
+              value={cfg.megas}
+              min={0}
+              max={megaMax}
+              onChange={(v) => setCfg((c) => ({ ...c, megas: v }))}
+              hint={`Max ${megaMax}`}
+            />
+            <ToggleField
+              label="Mega count"
+              value={cfg.megaMode}
+              options={[
+                { value: "exact", label: "Exactly", hint: "Always X megas in pool" },
+                { value: "atleast", label: "At least", hint: "X guaranteed, more may roll" },
+              ]}
+              onChange={(v) => setCfg((c) => ({ ...c, megaMode: v as MegaMode }))}
+            />
+          </>
+        )}
         {multiplayer && (
           <div className="sm:col-span-2">
             <ToggleField
@@ -162,12 +171,36 @@ export function ConfigPanel({
                   label: "Sealed bid",
                   hint: "One hidden bid each, highest wins",
                 },
+                {
+                  value: "random",
+                  label: "Random battle",
+                  hint: "Hidden random teams, equal points",
+                },
               ]}
               onChange={(v) => setCfg((c) => ({ ...c, draftMode: v as DraftMode }))}
             />
           </div>
         )}
-        {!isBidding && (
+        {isRandom && (
+          <div className="space-y-3 sm:col-span-2">
+            <div className="rounded-lg border border-border bg-input/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              Everyone is dealt a hidden team of 6. Tiers are worth S=5, A=4, B=3, C=2, D=1; every
+              team adds up to the same random total ({RB_MIN_POINTS}–{RB_MAX_POINTS}), with 1–2
+              Megas and no species twice. Players only see their own team until the host reveals
+              them all.
+            </div>
+            <ToggleField
+              label="Repeats across teams"
+              value={cfg.rbAllowRepeats ? "yes" : "no"}
+              options={[
+                { value: "no", label: "Off", hint: "Each species on one team at most" },
+                { value: "yes", label: "On", hint: "Different players may get the same species" },
+              ]}
+              onChange={(v) => setCfg((c) => ({ ...c, rbAllowRepeats: v === "yes" }))}
+            />
+          </div>
+        )}
+        {!isBidding && !isRandom && (
           <div className="sm:col-span-2">
             <ToggleField
               label="Pick order"
@@ -264,28 +297,30 @@ export function ConfigPanel({
             </div>
           </>
         )}
-        <div className="sm:col-span-2">
-          <ToggleField
-            label="Forms"
-            value={cfg.splitForms ? "split" : "unified"}
-            options={[
-              {
-                value: "split",
-                label: "Split forms",
-                hint: "Each variant is its own pick · one per species per player",
-              },
-              { value: "unified", label: "Unified", hint: "All variants under one entry" },
-            ]}
-            onChange={(v) =>
-              setCfg((c) => {
-                const split = v === "split";
-                if (c.splitForms === split) return c;
-                // Carry guarantees/bans across — their ids change shape.
-                return { ...c, splitForms: split, ...remapPoolIdsForForms(c, split) };
-              })
-            }
-          />
-        </div>
+        {!isRandom && (
+          <div className="sm:col-span-2">
+            <ToggleField
+              label="Forms"
+              value={cfg.splitForms ? "split" : "unified"}
+              options={[
+                {
+                  value: "split",
+                  label: "Split forms",
+                  hint: "Each variant is its own pick · one per species per player",
+                },
+                { value: "unified", label: "Unified", hint: "All variants under one entry" },
+              ]}
+              onChange={(v) =>
+                setCfg((c) => {
+                  const split = v === "split";
+                  if (c.splitForms === split) return c;
+                  // Carry guarantees/bans across — their ids change shape.
+                  return { ...c, splitForms: split, ...remapPoolIdsForForms(c, split) };
+                })
+              }
+            />
+          </div>
+        )}
         <div className="sm:col-span-2">
           <ToggleField
             label="Legendaries"
@@ -312,26 +347,28 @@ export function ConfigPanel({
       {/* Curated pool: ban mons out of the roll, guarantee others in, and
           let the rest roll randomly. Order is always shuffled at draft
           start. Available in all modes. */}
-      <div className="rounded-xl border border-border bg-card/50 p-3">
-        <ToggleField
-          label="Pool selection"
-          value={cfg.useCustomPool ? "custom" : "random"}
-          options={[
-            { value: "random", label: "Random roll", hint: "Auto-pick the pool for you" },
-            {
-              value: "custom",
-              label: "Curated",
-              hint: "Ban or guarantee mons, randomize the rest",
-            },
-          ]}
-          onChange={(v) => setCfg((c) => ({ ...c, useCustomPool: v === "custom" }))}
-        />
-        {cfg.useCustomPool && (
-          <div className="mt-3">
-            <PoolPicker cfg={cfg} setCfg={setCfg} readonly={readonly} />
-          </div>
-        )}
-      </div>
+      {!isRandom && (
+        <div className="rounded-xl border border-border bg-card/50 p-3">
+          <ToggleField
+            label="Pool selection"
+            value={cfg.useCustomPool ? "custom" : "random"}
+            options={[
+              { value: "random", label: "Random roll", hint: "Auto-pick the pool for you" },
+              {
+                value: "custom",
+                label: "Curated",
+                hint: "Ban or guarantee mons, randomize the rest",
+              },
+            ]}
+            onChange={(v) => setCfg((c) => ({ ...c, useCustomPool: v === "custom" }))}
+          />
+          {cfg.useCustomPool && (
+            <div className="mt-3">
+              <PoolPicker cfg={cfg} setCfg={setCfg} readonly={readonly} />
+            </div>
+          )}
+        </div>
+      )}
 
       {!hideStart && onStart && (
         <button
@@ -453,7 +490,7 @@ export function ToggleField({
       <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
-      <div className={`grid gap-2 ${options.length >= 3 ? "grid-cols-3" : "grid-cols-2"}`}>
+      <div className={`grid gap-2 ${options.length === 3 ? "grid-cols-3" : "grid-cols-2"}`}>
         {options.map((opt) => {
           const active = opt.value === value;
           return (

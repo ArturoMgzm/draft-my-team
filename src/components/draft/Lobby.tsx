@@ -3,6 +3,7 @@ import { applyRoomAction, type RoomPlayerRow, type RoomRow } from "@/lib/room-cl
 import { ConfigPanel } from "./ConfigPanel";
 import { type Config, computeOverCapacity, makePool, shuffle } from "@/lib/draft-engine";
 import { playShinyChime } from "@/lib/shiny-sound";
+import { dealRandomBattle } from "@/lib/random-battle";
 
 export function Lobby({
   room,
@@ -152,6 +153,11 @@ export function Lobby({
       // queued edits land before starting, then roll from the newest config
       // sized to the players actually here.
       await writeChain.current;
+      if (latestCfg.current.draftMode === "random") {
+        // The server deals the hidden teams; nobody's client sees them all.
+        await dealRandomBattle(room.code, selfId, { ...latestCfg.current, players: playerCount });
+        return;
+      }
       const pool = makePool({ ...latestCfg.current, players: playerCount });
       await applyRoomAction(room.code, selfId, { type: "begin", pool });
       if (pool.some((e) => e.shiny)) playShinyChime();
@@ -169,7 +175,8 @@ export function Lobby({
       await applyRoomAction(room.code, selfId, { type: "cancel" });
     });
 
-  const overCapacity = computeOverCapacity(shownCfg);
+  const isRandom = shownCfg.draftMode === "random";
+  const overCapacity = !isRandom && computeOverCapacity(shownCfg);
   const enoughPlayers = players.length >= 2;
   const startDisabled = !enoughPlayers
     ? "Need at least 2 players"
@@ -202,12 +209,20 @@ export function Lobby({
           readonly={!isHost}
           hideStart={!isHost}
           onStart={begin}
-          startLabel={busy === "begin" ? "Rolling…" : "Roll Pool & Start Draft"}
+          startLabel={
+            isRandom
+              ? busy === "begin"
+                ? "Dealing…"
+                : "Deal Random Teams"
+              : busy === "begin"
+                ? "Rolling…"
+                : "Roll Pool & Start Draft"
+          }
           startDisabledReason={startDisabled}
           multiplayer
         />
 
-        {isHost && (
+        {isHost && !isRandom && (
           <label className="flex items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-sm">
             <input
               type="checkbox"

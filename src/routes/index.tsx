@@ -15,6 +15,7 @@ import { TeamsSidebar } from "@/components/draft/TeamsSidebar";
 import { Lobby } from "@/components/draft/Lobby";
 import { RoomDraft } from "@/components/draft/RoomDraft";
 import { AuctionDraft } from "@/components/draft/AuctionDraft";
+import { RandomBattleRoom } from "@/components/draft/RandomBattleRoom";
 import { CalcSidebar } from "@/components/calc/CalcSidebar";
 import { useRoom } from "@/hooks/useRoom";
 import { applyRoomAction, generateRoomCode, getDeviceId } from "@/lib/room-client";
@@ -298,6 +299,9 @@ function RoomMode({ code, onExit }: { code: string; onExit: () => void }) {
   const draftMode = room.config.draftMode ?? "standard";
   if (room.status === "drafting" && (draftMode === "auction" || draftMode === "sealed")) {
     return <AuctionDraft room={room} players={players} selfId={selfId} />;
+  }
+  if (room.status === "drafting" && draftMode === "random") {
+    return <RandomBattleRoom room={room} players={players} selfId={selfId} />;
   }
   return <RoomDraft room={room} players={players} selfId={selfId} />;
 }

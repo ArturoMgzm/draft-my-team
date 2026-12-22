@@ -12,13 +12,15 @@ export type DraftEntry = {
   /** Display names parallel to altSlugs (same index maps to same slug). */
   altNames?: string[];
   shiny?: boolean;
+  /** Random Battle: tier points (S=5 .. D=1). */
+  points?: number;
 };
 
 export type FormOption = { slug: string; name: string };
 
 export type PickOrder = "sequential" | "snake";
 export type MegaMode = "exact" | "atleast";
-export type DraftMode = "standard" | "auction" | "sealed";
+export type DraftMode = "standard" | "auction" | "sealed" | "random";
 export type RevealMode = "auction" | "roll";
 
 export type Config = {
@@ -65,6 +67,9 @@ export type Config = {
   /** Drop every Legendary/Mythical species from the pool entirely — they
    * can't roll, be guaranteed, or be banned. Absent = included. */
   excludeLegendaries?: boolean;
+  /** Random Battle: the same species may be dealt to more than one team
+   * (never twice on one team). Absent = no repeats across teams. */
+  rbAllowRepeats?: boolean;
 };
 
 export const DEFAULT_CONFIG: Config = {

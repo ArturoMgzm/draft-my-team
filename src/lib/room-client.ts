@@ -23,6 +23,9 @@ export function generateRoomCode(): string {
 }
 
 export type AuctionState = {
+  /** Random Battle: the shared point total every hidden team was dealt to;
+   * seq bumps on every (re)deal so clients refetch their own team. */
+  random?: { points: number; seq: number } | null;
   /** Entry ids still waiting to be auctioned, in order. */
   queue?: string[];
   /** Entry id currently on the block, or null between auctions. */
@@ -147,7 +150,13 @@ export type RoomAction =
   | { type: "resolve_auction" }
   | { type: "ack_reveal" }
   | { type: "swap_out"; entryId: string }
-  | { type: "pick"; entryId: string; forPlayer?: string };
+  | { type: "pick"; entryId: string; forPlayer?: string }
+  /** Random Battle (host): deal hidden teams from these candidates. */
+  | { type: "rb_deal"; candidates: { entry: DraftEntry; points: number }[] }
+  /** Random Battle: your own hidden team. */
+  | { type: "rb_my_team" }
+  /** Random Battle (host): show every team to everyone. */
+  | { type: "rb_reveal" };
 
 export async function applyRoomAction(code: string, playerId: string, action: RoomAction) {
   const { data, error } = await supabase.rpc("apply_room_action", {

@@ -598,7 +598,17 @@
     },
     {
       "name": "Goodra",
-      "slug": "goodra"
+      "slug": "goodra",
+      "forms": [
+        {
+          "name": "Goodra",
+          "slug": "goodra"
+        },
+        {
+          "name": "Goodra (Hisui)",
+          "slug": "goodra-hisui"
+        }
+      ]
     },
     {
       "name": "Gourgeist",
@@ -909,9 +919,15 @@
         }
       ],
       "mega": {
-        "name": "Mega Meowstic",
+        "name": "Mega Meowstic (Male)",
         "slug": "meowstic-male-mega"
-      }
+      },
+      "altMegas": [
+        {
+          "name": "Mega Meowstic (Female)",
+          "slug": "meowstic-female-mega"
+        }
+      ]
     },
     {
       "name": "Metagross",

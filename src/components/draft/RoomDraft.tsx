@@ -7,6 +7,7 @@ import { ResultsGrid } from "./ResultsGrid";
 import { playShinyChime } from "@/lib/shiny-sound";
 import { CalcSidebar } from "@/components/calc/CalcSidebar";
 import { TeambuildingTimer } from "./TeambuildingTimer";
+import { dealRandomBattle } from "@/lib/random-battle";
 
 export function RoomDraft({
   room,
@@ -102,8 +103,22 @@ export function RoomDraft({
     }
   }
 
+  const isRandom = room.config.draftMode === "random";
+
   async function hostRedraft() {
     if (!isHost) return;
+    if (isRandom) {
+      if (!confirm("Deal everyone a new hidden team?")) return;
+      try {
+        await dealRandomBattle(room.code, selfId, {
+          ...room.config,
+          players: Math.max(1, orderedPlayers.length),
+        });
+      } catch (e) {
+        setErr(String((e as Error)?.message ?? e));
+      }
+      return;
+    }
     if (!confirm("Re-roll the pool and keep current players?")) return;
     // Size the pool to who's actually in the room, not a stored count.
     const pool = makePool({ ...room.config, players: Math.max(1, orderedPlayers.length) });
@@ -163,7 +178,14 @@ export function RoomDraft({
           onClose={() => setCalcOpen(false)}
         />
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-bold">Final Teams</h2>
+          <h2 className="text-xl font-bold">
+            Final Teams
+            {isRandom && room.auction?.random?.points != null && (
+              <span className="ml-2 text-sm font-normal text-muted-foreground">
+                Random Battle · {room.auction.random.points} points each
+              </span>
+            )}
+          </h2>
           <div className="flex items-center gap-2">
             {isHost && (
               <>
@@ -171,7 +193,7 @@ export function RoomDraft({
                   onClick={hostRedraft}
                   className="rounded-md bg-primary px-3 py-1.5 text-sm font-bold text-primary-foreground hover:brightness-110"
                 >
-                  Redraft same players
+                  {isRandom ? "Deal new teams" : "Redraft same players"}
                 </button>
                 <button
                   onClick={hostBackToConfig}
