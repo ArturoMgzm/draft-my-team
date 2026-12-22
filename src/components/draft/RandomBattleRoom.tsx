@@ -6,6 +6,7 @@ import { playShinyChime } from "@/lib/shiny-sound";
 import { CalcSidebar } from "@/components/calc/CalcSidebar";
 import { ResultsGrid } from "./ResultsGrid";
 import { TeambuildingTimer } from "./TeambuildingTimer";
+import { basicPaste, fullPaste } from "@/lib/showdown-paste";
 
 // Random Battle, before the reveal: each player sees only their own dealt
 // team (fetched from the server, never present in the shared room row).
@@ -153,9 +154,23 @@ export function RandomBattleRoom({
       ) : (
         <>
           <div className="rounded-xl border border-border bg-card px-4 py-3">
-            <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Your team · {team.reduce((n, e) => n + (e.points ?? 0), 0)} points · {megaCount} Mega
-              {megaCount === 1 ? "" : "s"}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <div className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                Your team · {team.reduce((n, e) => n + (e.points ?? 0), 0)} points · {megaCount}{" "}
+                Mega{megaCount === 1 ? "" : "s"}
+              </div>
+              <div className="flex items-center gap-1.5">
+                <CopyButton
+                  label="Paste"
+                  title="Copy a Showdown paste of your team (species, Mega Stones, level)"
+                  getText={async () => basicPaste(team)}
+                />
+                <CopyButton
+                  label="Paste + top sets"
+                  title="Copy a Showdown paste prefilled with each mon's most-used item, ability, nature, stat points and moves (Champions Doubles ladder data)"
+                  getText={() => fullPaste(team)}
+                />
+              </div>
             </div>
             <ul className="flex flex-wrap gap-2 text-sm">
               {team.map((e) => (
@@ -223,5 +238,46 @@ export function TierBadge({ points }: { points?: number }) {
     >
       {tier}
     </span>
+  );
+}
+
+// Copies text to the clipboard, with a brief ✓ (or ✕ on failure) after.
+function CopyButton({
+  label,
+  title,
+  getText,
+}: {
+  label: string;
+  title: string;
+  getText: () => Promise<string>;
+}) {
+  const [state, setState] = useState<"idle" | "busy" | "done" | "fail">("idle");
+  useEffect(() => {
+    if (state !== "done" && state !== "fail") return;
+    const id = setTimeout(() => setState("idle"), 1500);
+    return () => clearTimeout(id);
+  }, [state]);
+  const copy = async () => {
+    setState("busy");
+    try {
+      await navigator.clipboard.writeText(await getText());
+      setState("done");
+    } catch {
+      setState("fail");
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      disabled={state === "busy"}
+      title={title}
+      className="inline-flex items-center gap-1 rounded-md border border-border bg-background/40 px-2 py-1 text-[11px] font-semibold hover:bg-secondary disabled:opacity-50"
+    >
+      <span aria-hidden>
+        {state === "done" ? "✓" : state === "fail" ? "✕" : state === "busy" ? "…" : "📋"}
+      </span>
+      {state === "done" ? "Copied" : label}
+    </button>
   );
 }
