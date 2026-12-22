@@ -52,7 +52,10 @@ function StatBars({ stats }: { stats: PokemonData["stats"] }) {
 // -> "Mega X", "Mega Abomasnow" -> "Mega" (no X/Y suffix to show).
 function shortMegaLabel(fullName: string): string {
   const m = fullName.match(/\s([A-Z])$/);
-  return m ? `Mega ${m[1]}` : "Mega";
+  if (m) return `Mega ${m[1]}`;
+  if (/\(Female\)$/.test(fullName)) return "Mega ♀";
+  if (/\(Male\)$/.test(fullName)) return "Mega ♂";
+  return "Mega";
 }
 
 export function PoolCard({
@@ -149,7 +152,13 @@ export function PoolCard({
               : ""
           }`}
         >
-          {isAltForm ? `${shortMegaLabel(formOptions[formIdx]?.name ?? "Mega")} ✓` : "Mega"}
+          {isAltForm
+            ? `${shortMegaLabel(formOptions[formIdx]?.name ?? "Mega")} ✓`
+            : // One specific Mega (a Random Battle deal): name it even on
+              // the base form, so Mega Garchomp Z never reads as plain Mega.
+              forms.length === 2
+              ? shortMegaLabel(formOptions[1]?.name ?? "Mega")
+              : "Mega"}
         </button>
       )}
       {entry.multiForm && (
@@ -229,7 +238,9 @@ export function PoolCard({
             />
           </div>
           <div className="mt-1 w-full text-center">
-            <div className="truncate text-xs font-bold">{displayName}</div>
+            <div className="truncate text-xs font-bold" title={displayName}>
+              {displayName}
+            </div>
             {showTypeBadges && (
               <div className="mt-1 flex flex-wrap justify-center gap-1">
                 {data?.types.map((t) => (

@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { applyRoomAction, type RoomPlayerRow, type RoomRow } from "@/lib/room-client";
 import type { DraftEntry } from "@/lib/draft-engine";
-import { dealRandomBattle, fetchMyRandomTeam, tierOfPoints } from "@/lib/random-battle";
+import { dealRandomBattle, fetchMyRandomTeam } from "@/lib/random-battle";
+import { TierBadge } from "./TierBadge";
 import { playShinyChime } from "@/lib/shiny-sound";
 import { CalcSidebar } from "@/components/calc/CalcSidebar";
 import { ResultsGrid } from "./ResultsGrid";
@@ -161,12 +162,12 @@ export function RandomBattleRoom({
               </div>
               <div className="flex items-center gap-1.5">
                 <CopyButton
-                  label="Paste"
+                  label="Copy"
                   title="Copy a Showdown paste of your team (species, Mega Stones, level)"
                   getText={async () => basicPaste(team)}
                 />
                 <CopyButton
-                  label="Paste + top sets"
+                  label="Copy + top sets"
                   title="Copy a Showdown paste prefilled with each mon's most-used item, ability, nature, stat points and moves (Champions Doubles ladder data)"
                   getText={() => fullPaste(team)}
                 />
@@ -217,27 +218,6 @@ export function RandomBattleRoom({
         </div>
       )}
     </div>
-  );
-}
-
-const TIER_STYLE: Record<string, string> = {
-  S: "bg-[#ff7f7f] text-black",
-  A: "bg-[#ffbf7f] text-black",
-  B: "bg-[#ffdf7f] text-black",
-  C: "bg-[#ffff7f] text-black",
-  D: "bg-[#bfff7f] text-black",
-};
-
-export function TierBadge({ points }: { points?: number }) {
-  const tier = tierOfPoints(points);
-  if (!tier) return null;
-  return (
-    <span
-      className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-1 text-[11px] font-black ${TIER_STYLE[tier]}`}
-      title={`${tier} tier · ${points} pt${points === 1 ? "" : "s"}`}
-    >
-      {tier}
-    </span>
   );
 }
 

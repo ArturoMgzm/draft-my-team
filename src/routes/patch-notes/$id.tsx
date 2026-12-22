@@ -7,6 +7,51 @@ type Section = { title: string; lines: string[] };
 type Notes = { title: string; date: string; sections: Section[] };
 
 const NOTES: Record<string, Notes> = {
+  "2026-12-22": {
+    title: "Random Battle update",
+    date: "12-22-2026",
+    sections: [
+      {
+        title: "New Mode: Random Battle",
+        lines: [
+          "New online room mode. Every player is dealt a random team of 6 Pokémon, no drafting required",
+          "Every Pokémon, form and Mega has a tier: S = 5 points, A = 4, B = 3, C = 2, D = 1",
+          "All teams in a room are worth the same total, rolled at random between 15 and 20 points",
+          "Every team has 1 or 2 Megas and never repeats a species",
+          "Teams are type balanced: at most 2 Pokémon share a type, at most 3 share a weakness, and at most 1 has a 4x weakness to any type",
+          "Added a Repeats across teams option. When off, each species appears on at most one team",
+          "Teams are hidden. Each player only sees their own team until the host reveals all teams",
+          "Host can re-deal new teams or return to setup at any time",
+          "Revealed teams show each Pokémon's tier in the corner of its card",
+          "Megas and forms always show exactly which one was dealt (Mega X, Mega Y, Mega Z, gender, regional form)",
+          "Calculator, team planner and teambuilding timer are available during Random Battle",
+        ],
+      },
+      {
+        title: "Showdown Export",
+        lines: [
+          "Added a Copy button to your Random Battle team. Copies a Showdown-ready paste with each Pokémon, its Mega Stone and Level 50",
+          "Added a Copy + top sets button. Fills each Pokémon with its most used item, ability, nature, stat points and moves from Champions ladder data",
+          "Assigned Megas always hold their own Mega Stone. Pokémon not dealt as a Mega never hold one",
+          "Stat points are exported in the format Showdown uses for Champions",
+        ],
+      },
+      {
+        title: "General",
+        lines: [
+          "Mega badges now name the exact Mega when a Pokémon has only one option, including Mega X, Y, Z and gendered Megas",
+          "Hovering over a Pokémon's name on its card shows the full name",
+        ],
+      },
+      {
+        title: "All Regulations",
+        lines: [
+          "Goodra: Hisuian form added",
+          "Meowstic: Female Mega added. Mega Meowstic is now listed as Male and Female",
+        ],
+      },
+    ],
+  },
   "2026-12-04": {
     title: "Minor update",
     date: "12-04-2026",

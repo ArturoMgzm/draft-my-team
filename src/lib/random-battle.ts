@@ -16,6 +16,9 @@
 import type { Config, DraftEntry } from "@/lib/draft-engine";
 import { getRegulation } from "@/lib/regulations/registry";
 import { applyRoomAction } from "@/lib/room-client";
+import { Generations } from "@smogon/calc";
+import { slugToSpeciesName } from "@/lib/calc-adapter";
+import { ALL_TYPES, typeEffectiveness } from "@/lib/type-chart";
 
 export type Tier = "S" | "A" | "B" | "C" | "D";
 
@@ -41,7 +44,7 @@ const TIER_LIST: Record<Tier, string[]> = {
     "salamence-mega",
     "metagross-mega",
     "staraptor-mega",
-    "garchomp-mega",
+    "garchomp-mega-z",
     "garchomp",
     "heatran-mega",
     "heatran",
@@ -88,7 +91,7 @@ const TIER_LIST: Record<Tier, string[]> = {
     "latias",
     "latias-mega",
     "lopunny-mega",
-    "garchomp-mega-z",
+    "garchomp-mega",
     "lucario-mega-z",
     "mamoswine",
     "rotom-wash",
@@ -418,8 +421,45 @@ export function tierOfPoints(points: number | undefined): Tier | null {
   return t ?? null;
 }
 
-/** A dealable entry plus its point value, as sent to the server. */
-export type RbCandidate = { entry: DraftEntry; points: number };
+/** A dealable entry plus its point value and typing profile, as sent to
+ * the server. The server uses the profile to keep teams balanced. */
+export type RbCandidate = {
+  entry: DraftEntry;
+  points: number;
+  /** Its own typing (a Mega's typing for Mega entries). */
+  types: string[];
+  /** Attacking types that hit it super-effectively. */
+  weak: string[];
+  /** Attacking types that hit it for 4x. */
+  dweak: string[];
+};
+
+// Team balance, the same limits Showdown's own Random Battle generator uses
+// per team (data/random-battles/gen9/teams.ts): at most 2 sharing a type,
+// at most 3 weak to any one attacking type, at most 1 with a 4x weakness to
+// it. Enforced server-side in private.rb_try_team.
+export const RB_MAX_PER_TYPE = 2;
+export const RB_MAX_WEAK = 3;
+export const RB_MAX_DOUBLE_WEAK = 1;
+
+const CALC_GEN = Generations.get(9);
+const toId = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+
+// Pure typing, with type immunities counted (a Flying type isn't weak to
+// Ground). Abilities are ignored, as in Showdown's checks.
+function typeProfile(slug: string): Pick<RbCandidate, "types" | "weak" | "dweak"> {
+  const sp = CALC_GEN.species.get(toId(slugToSpeciesName(slug)) as never);
+  const types = sp ? [...sp.types].map(String) : [];
+  if (types.length === 0) return { types, weak: [], dweak: [] };
+  const weak: string[] = [];
+  const dweak: string[] = [];
+  for (const atk of ALL_TYPES) {
+    const m = typeEffectiveness(atk, types);
+    if (m > 1) weak.push(atk);
+    if (m >= 4) dweak.push(atk);
+  }
+  return { types, weak, dweak };
+}
 
 // Every tiered entry of the config's regulation. Each Mega variant is its
 // own entry (Mega Charizard X and Y are tiered differently); like the
@@ -429,7 +469,7 @@ export function buildRandomBattleCandidates(cfg: Config): RbCandidate[] {
   const out: RbCandidate[] = [];
   const add = (entry: DraftEntry, slug: string) => {
     const tier = TIER_BY_SLUG.get(slug);
-    if (tier) out.push({ entry, points: TIER_POINTS[tier] });
+    if (tier) out.push({ entry, points: TIER_POINTS[tier], ...typeProfile(slug) });
   };
   for (const sp of getRegulation(cfg.regulation).pool) {
     if (cfg.excludeLegendaries && sp.legendary) continue;

@@ -152,7 +152,16 @@ export type RoomAction =
   | { type: "swap_out"; entryId: string }
   | { type: "pick"; entryId: string; forPlayer?: string }
   /** Random Battle (host): deal hidden teams from these candidates. */
-  | { type: "rb_deal"; candidates: { entry: DraftEntry; points: number }[] }
+  | {
+      type: "rb_deal";
+      candidates: {
+        entry: DraftEntry;
+        points: number;
+        types: string[];
+        weak: string[];
+        dweak: string[];
+      }[];
+    }
   /** Random Battle: your own hidden team. */
   | { type: "rb_my_team" }
   /** Random Battle (host): show every team to everyone. */

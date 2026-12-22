@@ -3,6 +3,7 @@ import type { DraftEntry } from "@/lib/draft-engine";
 import { HoverSprite } from "./HoverSprite";
 import { PoolCard } from "./PoolCard";
 import { TeamPlanner } from "./TeamPlanner";
+import { TierBadge } from "./TierBadge";
 
 export type ResultsPlayer = { id: string; label: string; team: DraftEntry[] };
 
@@ -19,7 +20,16 @@ export function ResultsGrid({
   // entry id — shared across every team's cards (entry ids are unique
   // across the whole pool) so the planner reads the exact same active
   // forms the cards are currently showing.
-  const [formIndex, setFormIndex] = useState<Map<string, number>>(() => new Map());
+  // Random Battle Megas (entries with tier points) were dealt *as* that
+  // exact Mega, so they open on the Mega form rather than the base one.
+  const [formIndex, setFormIndex] = useState<Map<string, number>>(
+    () =>
+      new Map(
+        players.flatMap((p) =>
+          p.team.filter((e) => e.points != null && e.isMega).map((e) => [e.id, 1] as const),
+        ),
+      ),
+  );
   // 4 move slots per drafted entry, lifted up here (not owned by the
   // planner's carousel) specifically so they persist while browsing other
   // teams — you can set up move slots for every team, not just whichever
@@ -71,14 +81,21 @@ export function ResultsGrid({
                   );
                 }
                 return (
-                  <PoolCard
-                    key={e.id}
-                    entry={e}
-                    pickable={false}
-                    showTypeBadges={false}
-                    formIdx={formIndex.get(e.id) ?? 0}
-                    onSelectForm={(fi) => setForm(e, fi)}
-                  />
+                  <div key={e.id} className="relative">
+                    <PoolCard
+                      entry={e}
+                      pickable={false}
+                      showTypeBadges={false}
+                      formIdx={formIndex.get(e.id) ?? 0}
+                      onSelectForm={(fi) => setForm(e, fi)}
+                    />
+                    {e.points != null && (
+                      <TierBadge
+                        points={e.points}
+                        className="pointer-events-none absolute left-1.5 top-1.5 z-20 shadow"
+                      />
+                    )}
+                  </div>
                 );
               })}
             </div>
