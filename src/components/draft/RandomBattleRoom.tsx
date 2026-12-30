@@ -192,6 +192,7 @@ export function RandomBattleRoom({
             players={[{ id: selfId, label: myLabel, team }]}
             unpicked={[]}
             selfId={selfId}
+            config={room.config}
           />
         </>
       )}

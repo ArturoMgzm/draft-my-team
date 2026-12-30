@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { getFormOptions, type DraftEntry } from "@/lib/draft-engine";
-import { calcSpecies } from "@/lib/random-battle";
+import { getFormOptions, type Config, type DraftEntry } from "@/lib/draft-engine";
+import { calcSpecies, dealtForm, speedTiersFor } from "@/lib/random-battle";
+import { fetchPokemonIds, smallSpriteUrl } from "@/lib/pokeapi";
 import { topSet, type PasteSet } from "@/lib/showdown-paste";
 import { matchAbilitySlug, matchMoveSlug } from "@/lib/champions-data";
 import {
@@ -96,10 +97,12 @@ export function RandomBattlePlanner({
   players,
   selfId,
   formIndex,
+  config,
 }: {
   players: ResultsPlayer[];
   selfId: string | null;
   formIndex: Map<string, number>;
+  config: Config;
 }) {
   const [open, setOpen] = useState(true);
   const [tab, setTab] = useState<Tab>("defense");
@@ -248,7 +251,7 @@ export function RandomBattlePlanner({
             </div>
             {tab === "defense" && <DefenseTable mons={mons} />}
             {tab === "offense" && <OffenseView mons={mons} />}
-            {tab === "speed" && <SpeedView mons={mons} />}
+            {tab === "speed" && <SpeedView mons={mons} config={config} />}
             {tab === "matchup" &&
               (rival ? (
                 <div className="space-y-4">
@@ -537,7 +540,115 @@ function OffenseView({ mons }: { mons: Mon[] }) {
   );
 }
 
-function SpeedView({ mons }: { mons: Mon[] }) {
+function SpeedView({ mons, config }: { mons: Mon[]; config: Config }) {
+  const [all, setAll] = useState(false);
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Speed list">
+        <Pill active={!all} onClick={() => setAll(false)}>
+          This team
+        </Pill>
+        <Pill active={all} onClick={() => setAll(true)}>
+          All Pokémon
+        </Pill>
+      </div>
+      {all ? <AllSpeeds mons={mons} config={config} /> : <TeamSpeeds mons={mons} />}
+    </div>
+  );
+}
+
+// Every mon that could be dealt, by base Speed, with this team marked.
+function AllSpeeds({ mons, config }: { mons: Mon[]; config: Config }) {
+  const [query, setQuery] = useState("");
+  const [ids, setIds] = useState<Record<string, number>>({});
+  useEffect(() => {
+    let alive = true;
+    void fetchPokemonIds().then((r) => alive && setIds(r));
+    return () => {
+      alive = false;
+    };
+  }, []);
+  const tiers = useMemo(() => speedTiersFor(config), [config]);
+  const mine = new Set(mons.map((m) => dealtForm(m.entry).slug));
+  const q = query.trim().toLowerCase();
+  const shown = tiers
+    .map((t) => ({ ...t, mons: t.mons.filter((m) => m.name.toLowerCase().includes(q)) }))
+    .filter((t) => t.mons.length > 0);
+  const head = "sticky top-0 z-10 bg-card px-2 py-1.5 font-semibold";
+  return (
+    <div>
+      <input
+        type="search"
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search Pokémon"
+        aria-label="Search Pokémon"
+        className="mb-2 w-full rounded-md border border-border bg-input px-3 py-1.5 text-sm sm:w-64"
+      />
+      {shown.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          No Pokémon match that name.
+        </p>
+      ) : (
+        <div className="max-h-[70vh] overflow-auto rounded-lg border border-border">
+          <table className="w-full text-right text-xs tabular-nums">
+            <thead className="text-[11px] text-muted-foreground">
+              <tr>
+                <th className={head}>Base</th>
+                <th className={head}>Max</th>
+                <th className={head}>Neutral</th>
+                <th className={head}>None</th>
+                <th className={`${head} w-full text-left`}>Pokémon</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((t) => (
+                <tr key={t.speed} className="border-t border-border">
+                  <td className="px-2 text-sm font-bold">{t.speed}</td>
+                  <td className="px-2">{computeStatAtL50(t.speed, SP_MAX_PER_STAT, false, 1.1)}</td>
+                  <td className="px-2">{computeStatAtL50(t.speed, SP_MAX_PER_STAT, false)}</td>
+                  <td className="px-2">{computeStatAtL50(t.speed, 0, false)}</td>
+                  <td className="p-1.5">
+                    <ul className="flex flex-wrap gap-1 text-left">
+                      {t.mons.map((m) => (
+                        <li
+                          key={m.slug}
+                          className={`flex items-center gap-1 rounded-md pr-2 ${
+                            mine.has(m.slug)
+                              ? "bg-accent font-bold text-accent-foreground"
+                              : "bg-background/40"
+                          }`}
+                        >
+                          <span className="h-8 w-8 shrink-0">
+                            {ids[m.slug] && (
+                              <img
+                                src={smallSpriteUrl(ids[m.slug])}
+                                alt=""
+                                loading="lazy"
+                                className="h-full w-full object-contain"
+                              />
+                            )}
+                          </span>
+                          {m.name}
+                        </li>
+                      ))}
+                    </ul>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-2 text-[11px] text-muted-foreground">
+        Level 50 Speed. Max is full investment with a Speed-raising nature, Neutral is full
+        investment without one, None is no investment. This team is highlighted.
+      </p>
+    </div>
+  );
+}
+
+function TeamSpeeds({ mons }: { mons: Mon[] }) {
   const rows = mons
     .map((mon) => ({ mon, ...speedOf(mon) }))
     .sort((a, b) => (b.ladder ?? b.max) - (a.ladder ?? a.max));

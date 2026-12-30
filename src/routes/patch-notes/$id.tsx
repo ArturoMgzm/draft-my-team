@@ -23,15 +23,25 @@ const NOTES: Record<string, Notes> = {
         lines: [
           "Rebuilt the team planner for Random Battle",
           "Moves and abilities are prefilled from Champions ladder data where available, and can be changed",
+          "Mega Charizard X, Mega Raichu X, Mega Absol, Mega Garchomp and Mega Lucario start without moves, since the ladder set for those species belongs to their other Mega",
           "Defense: every attacking type against your whole team, with weak and resist totals",
           "Offense: which of your Pokémon hit each type super effectively, and the types nobody covers",
           "Speed: your team sorted by Speed at Level 50, with maximum and Tailwind values",
+          "Speed also has an All Pokémon list: everything in the regulation by Speed, with search and your team highlighted",
           "Matchup: compare any two teams once the host reveals them",
         ],
       },
       {
         title: "Showdown Export",
         lines: ["Megas are now exported as the Mega itself, holding its Mega Stone"],
+      },
+      {
+        title: "Bug Fixes",
+        lines: [
+          "Fixed 58 Pokémon and Megas, such as Zangoose, having no moves to choose from in the planner, calculator, auction and move filter",
+          "Fixed Maushold and yellow Squawkabilly not showing ladder data",
+          "Fixed team cards running off the side of the screen on phones",
+        ],
       },
     ],
   },

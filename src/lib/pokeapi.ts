@@ -2,6 +2,8 @@
 // resources whenever you request them" guideline.
 // https://pokeapi.co/docs/v2#fairuse
 
+import championsMoves from "@/lib/champions-moves.json";
+
 const CACHE_PREFIX = "pokeapi:v3:";
 const CACHE_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
 
@@ -201,11 +203,22 @@ export function smallSpriteUrl(id: number): string {
   return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
 }
 
+// PokéAPI hasn't filled in Champions moves for every Pokémon yet. Those take
+// their movepool from Showdown's Champions data, bundled by
+// scripts/update-champions-moves.mjs. Applied on cache reads too, so entries
+// cached without moves are fixed without refetching.
+const FALLBACK_MOVES: Record<string, string> = championsMoves;
+
+function withMoves(slug: string, data: PokemonData): PokemonData {
+  if (data.moves.length > 0 || !FALLBACK_MOVES[slug]) return data;
+  return { ...data, moves: FALLBACK_MOVES[slug].split(" ") };
+}
+
 const inflight = new Map<string, Promise<PokemonData | null>>();
 
 export function fetchPokemon(slug: string): Promise<PokemonData | null> {
   const cached = readCache<PokemonData>(slug);
-  if (cached) return Promise.resolve(cached);
+  if (cached) return Promise.resolve(withMoves(slug, cached));
 
   const existing = inflight.get(slug);
   if (existing) return existing;
@@ -290,7 +303,7 @@ export function fetchPokemon(slug: string): Promise<PokemonData | null> {
         moves,
       };
       writeCache(slug, data);
-      return data;
+      return withMoves(slug, data);
     } catch {
       return null;
     } finally {

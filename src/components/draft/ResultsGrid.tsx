@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { DraftEntry } from "@/lib/draft-engine";
+import type { Config, DraftEntry } from "@/lib/draft-engine";
 import { HoverSprite } from "./HoverSprite";
 import { PoolCard } from "./PoolCard";
 import { TeamPlanner } from "./TeamPlanner";
@@ -13,10 +13,12 @@ export function ResultsGrid({
   players,
   unpicked,
   selfId,
+  config,
 }: {
   players: ResultsPlayer[];
   unpicked: DraftEntry[];
   selfId?: string | null;
+  config: Config;
 }) {
   // Which form (base/Mega/alt) is currently being viewed, per drafted
   // entry id — shared across every team's cards (entry ids are unique
@@ -113,7 +115,12 @@ export function ResultsGrid({
 
       {players.some((p) => p.team.length > 0) &&
         (isRandomBattle ? (
-          <RandomBattlePlanner players={players} selfId={selfId ?? null} formIndex={formIndex} />
+          <RandomBattlePlanner
+            players={players}
+            selfId={selfId ?? null}
+            formIndex={formIndex}
+            config={config}
+          />
         ) : (
           <TeamPlanner
             players={players}

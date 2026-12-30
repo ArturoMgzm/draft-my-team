@@ -108,6 +108,7 @@ const SHOWDOWN_ID_OVERRIDES: Record<string, string> = {
   "palafin-zero": "palafin",
   "pyroar-male": "pyroar",
   "squawkabilly-green-plumage": "squawkabilly",
+  "squawkabilly-yellow-plumage": "squawkabillyyellow",
   "greninja-battle-bond": "greninjabond",
   "tatsugiri-curly": "tatsugiri",
   "tauros-paldea-aqua-breed": "taurospaldeaaqua",
@@ -115,10 +116,10 @@ const SHOWDOWN_ID_OVERRIDES: Record<string, string> = {
   "tauros-paldea-combat-breed": "taurospaldeacombat",
   "toxtricity-amped": "toxtricity",
   vivillon: "vivillonfancy",
-  // The dataset carries a single "maushold" entry and doesn't distinguish
+  // The dataset carries a single "mausholdfour" entry and doesn't distinguish
   // the three- and four-member families, so both of our forms read it.
-  "maushold-family-of-three": "maushold",
-  "maushold-family-of-four": "maushold",
+  "maushold-family-of-three": "mausholdfour",
+  "maushold-family-of-four": "mausholdfour",
 };
 
 const MEGA_SUFFIX_RE = /-mega(-x|-y|-z)?$/;

@@ -524,6 +524,26 @@ export function calcSpecies(slug: string): { types: string[]; speed: number } | 
   return sp ? { types: [...sp.types].map(String), speed: sp.baseStats.spe } : null;
 }
 
+export type SpeedTier = { speed: number; mons: { slug: string; name: string }[] };
+
+/** Everything the config can deal, grouped by base Speed, fastest first.
+ * Reads bundled calc data, so it costs no requests. */
+export function speedTiersFor(cfg: Config): SpeedTier[] {
+  const bySpeed = new Map<number, SpeedTier["mons"]>();
+  for (const { entry } of buildRandomBattleCandidates(cfg)) {
+    const form = dealtForm(entry);
+    const speed = calcSpecies(form.slug)?.speed;
+    if (speed == null) continue;
+    bySpeed.set(speed, [...(bySpeed.get(speed) ?? []), form]);
+  }
+  return [...bySpeed]
+    .sort(([a], [b]) => b - a)
+    .map(([speed, mons]) => ({
+      speed,
+      mons: mons.sort((a, b) => a.name.localeCompare(b.name)),
+    }));
+}
+
 /** Pool species/forms/megas the tier list doesn't cover (never dealt). */
 export function untieredSlugs(cfg: Config): string[] {
   const missing: string[] = [];
