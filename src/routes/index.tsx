@@ -67,6 +67,14 @@ function Page() {
             </p>
           </button>
           <div className="flex items-center gap-3">
+            {/* New tab mid-draft: leaving this page would drop the session. */}
+            <Link
+              to="/tier-list"
+              target={mode === "menu" ? undefined : "_blank"}
+              className="rounded-md border border-border bg-card px-2.5 py-1.5 text-xs font-semibold hover:bg-secondary"
+            >
+              Tier list
+            </Link>
             <MuteToggle />
             <a
               href="https://pokeapi.co"

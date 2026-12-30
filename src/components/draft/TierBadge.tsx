@@ -1,6 +1,6 @@
 import { tierOfPoints } from "@/lib/random-battle";
 
-const TIER_STYLE: Record<string, string> = {
+export const TIER_STYLE: Record<string, string> = {
   S: "bg-[#ff7f7f] text-black",
   A: "bg-[#ffbf7f] text-black",
   B: "bg-[#ffdf7f] text-black",

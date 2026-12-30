@@ -171,6 +171,36 @@ function baseSlugForMega(slug: string): string | null {
   return base || null;
 }
 
+let idIndex: Promise<Record<string, number>> | null = null;
+
+/** Every PokéAPI slug -> id in one request, for pages that show hundreds of
+ * sprites and need nothing else about each Pokémon. Empty on failure. */
+export function fetchPokemonIds(): Promise<Record<string, number>> {
+  const cached = readCache<Record<string, number>>("ids");
+  if (cached) return Promise.resolve(cached);
+  idIndex ??= (async () => {
+    try {
+      const res = await fetch("https://pokeapi.co/api/v2/pokemon?limit=5000");
+      if (!res.ok) throw new Error(String(res.status));
+      const json = (await res.json()) as { results: { name: string; url: string }[] };
+      const ids = Object.fromEntries(
+        json.results.map((r) => [r.name, Number(r.url.match(/\/(\d+)\/?$/)?.[1] ?? 0)]),
+      );
+      writeCache("ids", ids);
+      return ids;
+    } catch {
+      idIndex = null;
+      return {};
+    }
+  })();
+  return idIndex;
+}
+
+/** Small (~1 KB) sprite for an id; the artwork fetchPokemon returns is ~140 KB. */
+export function smallSpriteUrl(id: number): string {
+  return `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${id}.png`;
+}
+
 const inflight = new Map<string, Promise<PokemonData | null>>();
 
 export function fetchPokemon(slug: string): Promise<PokemonData | null> {

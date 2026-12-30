@@ -3,7 +3,9 @@ import type { DraftEntry } from "@/lib/draft-engine";
 import { HoverSprite } from "./HoverSprite";
 import { PoolCard } from "./PoolCard";
 import { TeamPlanner } from "./TeamPlanner";
+import { RandomBattlePlanner } from "./RandomBattlePlanner";
 import { TierBadge } from "./TierBadge";
+import { dealtForm } from "@/lib/random-battle";
 
 export type ResultsPlayer = { id: string; label: string; team: DraftEntry[] };
 
@@ -36,6 +38,9 @@ export function ResultsGrid({
   // one is currently in view.
   const [moveSlots, setMoveSlots] = useState<Map<string, string[]>>(() => new Map());
 
+  // Only Random Battle entries carry tier points.
+  const isRandomBattle = players.some((p) => p.team.some((e) => e.points != null));
+
   function setForm(entry: DraftEntry, idx: number) {
     setFormIndex((m) => {
       const next = new Map(m);
@@ -57,7 +62,7 @@ export function ResultsGrid({
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {players.map((p, idx) => (
           <div key={p.id} className="rounded-2xl border border-border bg-card p-4 shadow">
             <div className="mb-3 flex items-baseline justify-between">
@@ -100,21 +105,24 @@ export function ResultsGrid({
               })}
             </div>
             <div className="mt-2 truncate text-center text-[11px] text-muted-foreground">
-              {p.team.map((e) => e.name).join(" · ")}
+              {p.team.map((e) => (e.points != null ? dealtForm(e).name : e.name)).join(" · ")}
             </div>
           </div>
         ))}
       </div>
 
-      {players.some((p) => p.team.length > 0) && (
-        <TeamPlanner
-          players={players}
-          selfId={selfId ?? null}
-          formIndex={formIndex}
-          moveSlots={moveSlots}
-          setMoveSlot={setMoveSlot}
-        />
-      )}
+      {players.some((p) => p.team.length > 0) &&
+        (isRandomBattle ? (
+          <RandomBattlePlanner players={players} selfId={selfId ?? null} formIndex={formIndex} />
+        ) : (
+          <TeamPlanner
+            players={players}
+            selfId={selfId ?? null}
+            formIndex={formIndex}
+            moveSlots={moveSlots}
+            setMoveSlot={setMoveSlot}
+          />
+        ))}
 
       {unpicked.length > 0 && (
         <details className="rounded-xl border border-border bg-card/40 p-3">

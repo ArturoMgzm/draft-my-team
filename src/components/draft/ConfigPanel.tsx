@@ -187,7 +187,14 @@ export function ConfigPanel({
               Everyone is dealt a hidden team of 6. Tiers are worth S=5, A=4, B=3, C=2, D=1; every
               team adds up to the same random total ({RB_MIN_POINTS}–{RB_MAX_POINTS}), with 1–2
               Megas and no species twice. Players only see their own team until the host reveals
-              them all.
+              them all.{" "}
+              <a
+                href={`/tier-list?reg=${encodeURIComponent(cfg.regulation ?? "")}`}
+                target="_blank"
+                className="text-accent hover:underline"
+              >
+                View tier list ↗
+              </a>
             </div>
             <ToggleField
               label="Repeats across teams"

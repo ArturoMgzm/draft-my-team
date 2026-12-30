@@ -9,18 +9,24 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as LegalRouteImport } from './routes/legal'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as LegalRouteImport } from './routes/legal'
+import { Route as TierListRouteImport } from './routes/tier-list'
 import { Route as PatchNotesIdRouteImport } from './routes/patch-notes/$id'
 
+const IndexRoute = IndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const LegalRoute = LegalRouteImport.update({
   id: '/legal',
   path: '/legal',
   getParentRoute: () => rootRouteImport,
 } as any)
-const IndexRoute = IndexRouteImport.update({
-  id: '/',
-  path: '/',
+const TierListRoute = TierListRouteImport.update({
+  id: '/tier-list',
+  path: '/tier-list',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PatchNotesIdRoute = PatchNotesIdRouteImport.update({
@@ -32,40 +38,44 @@ const PatchNotesIdRoute = PatchNotesIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/legal': typeof LegalRoute
+  '/tier-list': typeof TierListRoute
   '/patch-notes/$id': typeof PatchNotesIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/legal': typeof LegalRoute
+  '/tier-list': typeof TierListRoute
   '/patch-notes/$id': typeof PatchNotesIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/legal': typeof LegalRoute
+  '/tier-list': typeof TierListRoute
   '/patch-notes/$id': typeof PatchNotesIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/legal' | '/patch-notes/$id'
+  fullPaths: '/' | '/legal' | '/tier-list' | '/patch-notes/$id'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/legal' | '/patch-notes/$id'
-  id: '__root__' | '/' | '/legal' | '/patch-notes/$id'
+  to: '/' | '/legal' | '/tier-list' | '/patch-notes/$id'
+  id: '__root__' | '/' | '/legal' | '/tier-list' | '/patch-notes/$id'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   LegalRoute: typeof LegalRoute
+  TierListRoute: typeof TierListRoute
   PatchNotesIdRoute: typeof PatchNotesIdRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
-    '/patch-notes/$id': {
-      id: '/patch-notes/$id'
-      path: '/patch-notes/$id'
-      fullPath: '/patch-notes/$id'
-      preLoaderRoute: typeof PatchNotesIdRouteImport
+    '/': {
+      id: '/'
+      path: '/'
+      fullPath: '/'
+      preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/legal': {
@@ -75,11 +85,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LegalRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/': {
-      id: '/'
-      path: '/'
-      fullPath: '/'
-      preLoaderRoute: typeof IndexRouteImport
+    '/tier-list': {
+      id: '/tier-list'
+      path: '/tier-list'
+      fullPath: '/tier-list'
+      preLoaderRoute: typeof TierListRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/patch-notes/$id': {
+      id: '/patch-notes/$id'
+      path: '/patch-notes/$id'
+      fullPath: '/patch-notes/$id'
+      preLoaderRoute: typeof PatchNotesIdRouteImport
       parentRoute: typeof rootRouteImport
     }
   }
@@ -88,6 +105,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   LegalRoute: LegalRoute,
+  TierListRoute: TierListRoute,
   PatchNotesIdRoute: PatchNotesIdRoute,
 }
 export const routeTree = rootRouteImport

@@ -108,7 +108,10 @@ export function RandomBattleRoom({
           <p className="text-xs text-muted-foreground">
             Every team is worth{" "}
             <span className="font-semibold text-foreground">{points ?? "?"} points</span>. Teams
-            stay hidden until the host reveals them.
+            stay hidden until the host reveals them.{" "}
+            <a href="/tier-list" target="_blank" className="text-accent hover:underline">
+              View tier list ↗
+            </a>
           </p>
         </div>
         {isHost && (
@@ -163,7 +166,7 @@ export function RandomBattleRoom({
               <div className="flex items-center gap-1.5">
                 <CopyButton
                   label="Copy"
-                  title="Copy a Showdown paste of your team (species, Mega Stones, level)"
+                  title="Copy a Showdown paste of your team (species, Megas with their stones, level)"
                   getText={async () => basicPaste(team)}
                 />
                 <CopyButton

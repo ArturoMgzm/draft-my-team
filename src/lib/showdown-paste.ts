@@ -4,8 +4,9 @@
 // Stat Points (0-32 each) rather than real EVs — Showdown stores Champions
 // SP in the evs field (see pokemon-showdown sim/teams.ts).
 //
-// Megas are written the way Showdown expects: the base species holding its
-// Mega Stone. A Mega entry always gets its own stone; a non-Mega entry never
+// Megas are written as the Mega itself holding its stone ("Charizard-Mega-Y
+// @ Charizardite Y"). Showdown accepts that and starts the battle in the base
+// form, so the ability listed is the base form's. A Mega entry always gets its own stone; a non-Mega entry never
 // gets a stone, even when its ladder data's top item is one.
 
 import type { DraftEntry } from "@/lib/draft-engine";
@@ -107,11 +108,6 @@ export const MEGA_STONES: Record<string, string> = {
   "victreebel-mega": "Victreebelite",
 };
 
-// Base species line for Megas whose base form isn't the pool species slug.
-const MEGA_BASE_SPECIES: Record<string, string> = {
-  "meowstic-female-mega": "Meowstic-F",
-};
-
 // Pool slugs whose generic name doesn't import cleanly into Showdown.
 const PASTE_SPECIES_OVERRIDES: Record<string, string> = {
   "aegislash-shield": "Aegislash",
@@ -124,7 +120,7 @@ export function megaSlugOf(entry: DraftEntry): string | null {
 
 function speciesLine(entry: DraftEntry): string {
   const mega = megaSlugOf(entry);
-  if (mega && MEGA_BASE_SPECIES[mega]) return MEGA_BASE_SPECIES[mega];
+  if (mega) return slugToSpeciesName(mega);
   return PASTE_SPECIES_OVERRIDES[entry.slug] ?? slugToSpeciesName(entry.slug);
 }
 
@@ -167,7 +163,7 @@ function formatMon(entry: DraftEntry, set: PasteSet = {}): string {
   return lines.join("\n");
 }
 
-/** Bare paste: species, Mega Stone where assigned, level. */
+/** Bare paste: species (Megas as the Mega), Mega Stone where assigned, level. */
 export function basicPaste(team: DraftEntry[]): string {
   return team.map((e) => formatMon(e)).join("\n\n") + "\n";
 }
@@ -182,7 +178,7 @@ function baseFormSlug(entry: DraftEntry): string {
 // their own data where the dataset has it (falling back to the base
 // species), but the ability always comes from the base form — that's what
 // the paste lists; the Mega ability applies on evolving.
-async function topSet(entry: DraftEntry): Promise<PasteSet> {
+export async function topSet(entry: DraftEntry): Promise<PasteSet> {
   const mega = megaSlugOf(entry);
   const base = baseFormSlug(entry);
   const [data, baseData]: (BattleData | null)[] = await Promise.all([

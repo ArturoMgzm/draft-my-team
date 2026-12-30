@@ -13,7 +13,7 @@
 // (private.random_battle_action, action "rb_deal") so no player — not
 // even the host — ever receives the other teams before the reveal.
 
-import type { Config, DraftEntry } from "@/lib/draft-engine";
+import { DEFAULT_CONFIG, type Config, type DraftEntry } from "@/lib/draft-engine";
 import { getRegulation } from "@/lib/regulations/registry";
 import { applyRoomAction } from "@/lib/room-client";
 import { Generations } from "@smogon/calc";
@@ -166,7 +166,6 @@ const TIER_LIST: Record<Tier, string[]> = {
     "liepard",
     "excadrill",
     "excadrill-mega",
-    "scrafty-mega",
     "scrafty",
     "cofagrigus",
     "eelektross-mega",
@@ -278,6 +277,7 @@ const TIER_LIST: Record<Tier, string[]> = {
     "samurott",
     "zoroark",
     "scolipede-mega",
+    "scrafty-mega",
     "scolipede",
     "audino",
     "krookodile",
@@ -493,6 +493,35 @@ export function buildRandomBattleCandidates(cfg: Config): RbCandidate[] {
     }
   }
   return out;
+}
+
+/** The exact form an entry stands for: its Mega when dealt as one. */
+export function dealtForm(entry: DraftEntry): { slug: string; name: string } {
+  return {
+    slug: (entry.isMega && entry.altSlugs?.[0]) || entry.slug,
+    name: (entry.isMega && entry.altNames?.[0]) || entry.name,
+  };
+}
+
+export type TierListMon = { slug: string; name: string; types: string[] };
+
+/** The whole tier list for a regulation, best tier first, in list order. */
+export function tierListFor(regulation: string): { tier: Tier; mons: TierListMon[] }[] {
+  const bySlug = new Map(
+    buildRandomBattleCandidates({ ...DEFAULT_CONFIG, regulation, excludeLegendaries: false }).map(
+      (c) => [dealtForm(c.entry).slug, { ...dealtForm(c.entry), types: c.types }] as const,
+    ),
+  );
+  return (Object.keys(TIER_LIST) as Tier[]).map((tier) => ({
+    tier,
+    mons: TIER_LIST[tier].flatMap((slug) => bySlug.get(slug) ?? []),
+  }));
+}
+
+/** Typing and base Speed from the calc data, available without a fetch. */
+export function calcSpecies(slug: string): { types: string[]; speed: number } | null {
+  const sp = CALC_GEN.species.get(toId(slugToSpeciesName(slug)) as never);
+  return sp ? { types: [...sp.types].map(String), speed: sp.baseStats.spe } : null;
 }
 
 /** Pool species/forms/megas the tier list doesn't cover (never dealt). */

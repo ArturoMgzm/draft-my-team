@@ -7,6 +7,34 @@ type Section = { title: string; lines: string[] };
 type Notes = { title: string; date: string; sections: Section[] };
 
 const NOTES: Record<string, Notes> = {
+  "2026-12-30": {
+    title: "Tier list and planner update",
+    date: "12-30-2026",
+    sections: [
+      {
+        title: "Tier List",
+        lines: [
+          "Added a Tier list page with every tiered Pokémon, form and Mega. Search by name and filter by type or regulation",
+          "Mega Scrafty: B tier to C tier",
+        ],
+      },
+      {
+        title: "Random Battle Team Planner",
+        lines: [
+          "Rebuilt the team planner for Random Battle",
+          "Moves and abilities are prefilled from Champions ladder data where available, and can be changed",
+          "Defense: every attacking type against your whole team, with weak and resist totals",
+          "Offense: which of your Pokémon hit each type super effectively, and the types nobody covers",
+          "Speed: your team sorted by Speed at Level 50, with maximum and Tailwind values",
+          "Matchup: compare any two teams once the host reveals them",
+        ],
+      },
+      {
+        title: "Showdown Export",
+        lines: ["Megas are now exported as the Mega itself, holding its Mega Stone"],
+      },
+    ],
+  },
   "2026-12-22": {
     title: "Random Battle update",
     date: "12-22-2026",
