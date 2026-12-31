@@ -17,7 +17,7 @@ export const Route = createFileRoute("/legal")({
       { property: "og:type", content: "article" },
       {
         property: "og:url",
-        content: "https://poke-champions-draft.lovable.app/legal",
+        content: "https://champions-draft-helper.lovable.app/legal",
       },
       { name: "twitter:title", content: "Legal & Disclaimers — Pokémon Champions Draft" },
       {
@@ -28,7 +28,7 @@ export const Route = createFileRoute("/legal")({
     links: [
       {
         rel: "canonical",
-        href: "https://poke-champions-draft.lovable.app/legal",
+        href: "https://champions-draft-helper.lovable.app/legal",
       },
     ],
   }),
