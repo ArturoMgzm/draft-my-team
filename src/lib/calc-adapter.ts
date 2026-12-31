@@ -445,3 +445,8 @@ export const STATUSES: { label: string; value: SideConfig["status"] }[] = [
   { label: "Sleep", value: "slp" },
   { label: "Freeze", value: "frz" },
 ];
+
+/** True for moves that deal no damage, by display name ("Protect"). */
+export function isStatusMove(name: string): boolean {
+  return new Move(9, name).category === "Status";
+}

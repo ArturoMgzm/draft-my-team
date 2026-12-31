@@ -4,6 +4,49 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* While Showdown is docked beside the site, the breakpoints follow the width
+ * the site has left; otherwise they follow the window as usual. */
+@custom-variant sm {
+  @media (width >= 40rem) {
+    :where(html:not([data-docked])) & {
+      @slot;
+    }
+  }
+  @container site (width >= 40rem) {
+    @slot;
+  }
+}
+@custom-variant md {
+  @media (width >= 48rem) {
+    :where(html:not([data-docked])) & {
+      @slot;
+    }
+  }
+  @container site (width >= 48rem) {
+    @slot;
+  }
+}
+@custom-variant lg {
+  @media (width >= 64rem) {
+    :where(html:not([data-docked])) & {
+      @slot;
+    }
+  }
+  @container site (width >= 64rem) {
+    @slot;
+  }
+}
+@custom-variant xl {
+  @media (width >= 80rem) {
+    :where(html:not([data-docked])) & {
+      @slot;
+    }
+  }
+  @container site (width >= 80rem) {
+    @slot;
+  }
+}
+
 /*
  * Design system definition.
  *
@@ -162,6 +205,28 @@
     background-color: var(--color-background);
     color: var(--color-foreground);
   }
+}
+
+/* The site's own area while Showdown is docked on the right. Fixed elements
+ * (calculator, pop-ups) stay inside it. --dock-width is set by ShowdownBattles. */
+#site,
+#site-scroll {
+  display: contents;
+}
+html[data-docked] {
+  overflow: hidden;
+}
+html[data-docked] #site {
+  display: block;
+  position: fixed;
+  inset: 0 var(--dock-width) 0 0;
+  contain: layout;
+  container: site / inline-size;
+}
+html[data-docked] #site-scroll {
+  display: block;
+  height: 100%;
+  overflow-y: auto;
 }
 
 /* Shiny rolled-sprite shimmer frame. A pseudo-element paints a rotating

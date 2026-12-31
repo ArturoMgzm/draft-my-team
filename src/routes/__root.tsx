@@ -115,7 +115,10 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
       </head>
       <body>
-        {children}
+        {/* No boxes of their own until Showdown is docked beside them (styles.css). */}
+        <div id="site">
+          <div id="site-scroll">{children}</div>
+        </div>
         <Scripts />
       </body>
     </html>

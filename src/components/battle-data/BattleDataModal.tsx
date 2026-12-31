@@ -778,7 +778,7 @@ export function BattleDataModal({
         </div>
       </div>
     </>,
-    document.body,
+    document.getElementById("site") ?? document.body,
   );
 }
 

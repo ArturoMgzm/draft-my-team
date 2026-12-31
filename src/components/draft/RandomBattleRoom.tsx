@@ -6,6 +6,7 @@ import { TierBadge } from "./TierBadge";
 import { playShinyChime } from "@/lib/shiny-sound";
 import { CalcSidebar } from "@/components/calc/CalcSidebar";
 import { ResultsGrid } from "./ResultsGrid";
+import { ShowdownBattles } from "./ShowdownBattles";
 import { TeambuildingTimer } from "./TeambuildingTimer";
 import { basicPaste, fullPaste } from "@/lib/showdown-paste";
 
@@ -147,6 +148,7 @@ export function RandomBattleRoom({
         isHost={isHost}
         onSetTimer={setTimer}
       />
+      <ShowdownBattles code={room.code} selfId={selfId} team={team} />
 
       {team === null ? (
         <div className="py-10 text-center text-sm text-muted-foreground">Fetching your team…</div>

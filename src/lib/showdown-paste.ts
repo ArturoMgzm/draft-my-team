@@ -10,7 +10,7 @@
 // gets a stone, even when its ladder data's top item is one.
 
 import type { DraftEntry } from "@/lib/draft-engine";
-import { slugToSpeciesName, type SpAlloc } from "@/lib/calc-adapter";
+import { isStatusMove, slugToSpeciesName, type SpAlloc } from "@/lib/calc-adapter";
 import {
   fetchBattleData,
   isMegaStone,
@@ -131,6 +131,8 @@ function megaStoneFor(entry: DraftEntry): string | null {
 
 export type PasteSet = {
   item?: string | null;
+  /** Every non-stone item it runs, most used first. */
+  items?: string[];
   ability?: string | null;
   nature?: string | null;
   sp?: SpAlloc | null;
@@ -196,8 +198,10 @@ export async function topSet(entry: DraftEntry): Promise<PasteSet> {
       return { ability: abilitySource?.abilities[0]?.name ?? null };
     }
   }
+  const items = (data?.items ?? []).filter((i) => !isMegaStone(i.name)).map((i) => i.name);
   return {
-    item: data?.items.find((i) => !isMegaStone(i.name))?.name ?? null,
+    item: items[0] ?? null,
+    items,
     ability: abilitySource?.abilities[0]?.name ?? null,
     nature: data?.natures[0]?.name ?? null,
     sp: data?.spreads[0]?.sp ?? null,
@@ -205,8 +209,29 @@ export async function topSet(entry: DraftEntry): Promise<PasteSet> {
   };
 }
 
+// Items and moves are ranked separately, so the top of each may not work
+// together: Assault Vest blocks status moves, Choice items lock into them.
+function itemFitsMoves(item: string, moves: string[]): boolean {
+  if (item !== "Assault Vest" && !item.startsWith("Choice ")) return true;
+  const swaps = item === "Assault Vest" ? [] : ["Trick", "Switcheroo", "Transform"];
+  return !moves.some((m) => isStatusMove(m) && !swaps.includes(m));
+}
+
+// A team can't hold the same item twice, so later mons take their next pick.
+function withoutRepeatedItems(team: DraftEntry[], sets: PasteSet[]): PasteSet[] {
+  const used = new Set<string>();
+  return sets.map((set, i) => {
+    if (megaStoneFor(team[i])) return set;
+    const item =
+      set.items?.find((name) => !used.has(name) && itemFitsMoves(name, set.moves ?? [])) ?? null;
+    if (item) used.add(item);
+    return { ...set, item };
+  });
+}
+
 /** Paste prefilled with each mon's top item, ability, nature, SP and moves. */
 export async function fullPaste(team: DraftEntry[]): Promise<string> {
   const sets = await Promise.all(team.map((e) => topSet(e).catch(() => ({}) as PasteSet)));
-  return team.map((e, i) => formatMon(e, sets[i])).join("\n\n") + "\n";
+  const legal = withoutRepeatedItems(team, sets);
+  return team.map((e, i) => formatMon(e, legal[i])).join("\n\n") + "\n";
 }

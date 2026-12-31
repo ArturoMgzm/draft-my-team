@@ -6,6 +6,7 @@ import { PoolGrid } from "./PoolGrid";
 import { ResultsGrid } from "./ResultsGrid";
 import { playShinyChime } from "@/lib/shiny-sound";
 import { CalcSidebar } from "@/components/calc/CalcSidebar";
+import { ShowdownBattles } from "./ShowdownBattles";
 import { TeambuildingTimer } from "./TeambuildingTimer";
 import { dealRandomBattle } from "@/lib/random-battle";
 
@@ -210,6 +211,11 @@ export function RoomDraft({
           timerDurationSeconds={room.timer_duration_seconds}
           isHost={isHost}
           onSetTimer={hostSetTimer}
+        />
+        <ShowdownBattles
+          code={room.code}
+          selfId={selfId}
+          team={sidebarPlayers.find((p) => p.id === selfId)?.team ?? null}
         />
         <ResultsGrid
           players={sidebarPlayers}
