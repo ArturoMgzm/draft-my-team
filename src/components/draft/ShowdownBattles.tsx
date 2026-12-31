@@ -63,6 +63,8 @@ export function ShowdownBattles({
   // Mounted on first open, then kept so closing the panel never drops a battle.
   const [mounted, setMounted] = useState(false);
   const [replay, setReplay] = useState<BattleMatch | null>(null);
+  // Changing this loads Showdown again from scratch.
+  const [loads, setLoads] = useState(0);
   const frame = useRef<HTMLIFrameElement>(null);
   const section = useRef<HTMLElement>(null);
   // The team waiting to be put in Showdown's teambuilder once it has loaded.
@@ -145,6 +147,15 @@ export function ShowdownBattles({
     };
   }, [pending, mounted, connected]);
 
+  // Showdown reconnects by itself; the button is for when that isn't enough.
+  const [lost, setLost] = useState(false);
+  useEffect(() => {
+    setLost(false);
+    if (!mounted || connected) return;
+    const timer = setTimeout(() => setLost(true), 6000);
+    return () => clearTimeout(timer);
+  }, [mounted, connected, loads]);
+
   // Bring a battle forward as soon as it starts.
   const live = state?.matches.find((m) => m.mine && m.status === "playing");
   const liveRoom = live?.roomid;
@@ -153,8 +164,22 @@ export function ShowdownBattles({
     setMounted(true);
     setOpen(true);
     setReplay(null);
-    void askShowdown(frame.current, { action: "open", roomid: liveRoom }).catch(() => {});
-  }, [liveRoom]);
+    let alive = true;
+    const go = async () => {
+      for (let i = 0; alive && i < 10; i++) {
+        try {
+          await askShowdown(frame.current, { action: "open", roomid: liveRoom });
+          return;
+        } catch {
+          // Still loading.
+        }
+      }
+    };
+    void go();
+    return () => {
+      alive = false;
+    };
+  }, [liveRoom, loads]);
 
   if (!SHOWDOWN_URL || (!online && !state)) return null;
 
@@ -448,8 +473,19 @@ export function ShowdownBattles({
             )
           }
           message={message}
+          notice={
+            lost && online ? (
+              <>
+                Showdown isn't connected.
+                <button className={smallButton} onClick={() => setLoads((n) => n + 1)}>
+                  Reconnect
+                </button>
+              </>
+            ) : null
+          }
         >
           <iframe
+            key={loads}
             ref={frame}
             title="Pokémon Showdown"
             src={`${SHOWDOWN_URL}/draft.html#${pass}`}
@@ -548,6 +584,7 @@ function Sidebar({
   title,
   actions,
   message,
+  notice,
   children,
 }: {
   open: boolean;
@@ -557,6 +594,7 @@ function Sidebar({
   title: string;
   actions: ReactNode;
   message: string | null;
+  notice: ReactNode;
   children: ReactNode;
 }) {
   const [windowWidth, setWindowWidth] = useState(window.innerWidth);
@@ -650,6 +688,14 @@ function Sidebar({
           <p role="alert" className="whitespace-pre-line bg-primary/15 px-3 py-1.5 text-xs">
             {message}
           </p>
+        )}
+        {notice && (
+          <div
+            role="status"
+            className="flex flex-wrap items-center gap-2 bg-accent/15 px-3 py-1.5 text-xs"
+          >
+            {notice}
+          </div>
         )}
         {/* An iframe would swallow the pointer mid-drag. */}
         <div className={`min-h-0 flex-1 ${dragging ? "pointer-events-none" : ""}`}>{children}</div>

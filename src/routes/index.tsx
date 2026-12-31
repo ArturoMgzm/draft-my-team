@@ -43,9 +43,30 @@ export const Route = createFileRoute("/")({
 
 type Mode = "menu" | "solo" | "room";
 
+// Remembers this tab's room, so a reload comes back to it.
+const ROOM_KEY = "draft:room";
+
 function Page() {
   const [mode, setMode] = useState<Mode>("menu");
   const [roomCode, setRoomCode] = useState<string | null>(null);
+
+  useEffect(() => {
+    const code = sessionStorage.getItem(ROOM_KEY);
+    if (!code) return;
+    setRoomCode(code);
+    setMode("room");
+  }, []);
+
+  const enterRoom = (code: string) => {
+    sessionStorage.setItem(ROOM_KEY, code);
+    setRoomCode(code);
+    setMode("room");
+  };
+  const exitRoom = () => {
+    sessionStorage.removeItem(ROOM_KEY);
+    setRoomCode(null);
+    setMode("menu");
+  };
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -54,8 +75,7 @@ function Page() {
           <button
             onClick={() => {
               if (mode !== "menu" && !confirm("Return to main menu?")) return;
-              setMode("menu");
-              setRoomCode(null);
+              exitRoom();
             }}
             className="text-left"
           >
@@ -89,25 +109,9 @@ function Page() {
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
-        {mode === "menu" && (
-          <MainMenu
-            onSolo={() => setMode("solo")}
-            onRoom={(code) => {
-              setRoomCode(code);
-              setMode("room");
-            }}
-          />
-        )}
+        {mode === "menu" && <MainMenu onSolo={() => setMode("solo")} onRoom={enterRoom} />}
         {mode === "solo" && <SoloDraft onExit={() => setMode("menu")} />}
-        {mode === "room" && roomCode && (
-          <RoomMode
-            code={roomCode}
-            onExit={() => {
-              setRoomCode(null);
-              setMode("menu");
-            }}
-          />
-        )}
+        {mode === "room" && roomCode && <RoomMode code={roomCode} onExit={exitRoom} />}
       </main>
 
       <footer className="border-t border-border px-6 py-5 text-center text-[11px] leading-relaxed text-muted-foreground">
