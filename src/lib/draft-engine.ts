@@ -70,6 +70,10 @@ export type Config = {
   /** Random Battle: the same species may be dealt to more than one team
    * (never twice on one team). Absent = no repeats across teams. */
   rbAllowRepeats?: boolean;
+  /** Random Battle: every team's shared point total is rolled between these
+   * two (inclusive). Absent = 15 and 20. Read them through rbPointRange. */
+  rbMinPoints?: number;
+  rbMaxPoints?: number;
 };
 
 export const DEFAULT_CONFIG: Config = {

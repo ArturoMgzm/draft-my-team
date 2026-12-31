@@ -4,7 +4,7 @@
 //
 // Online-only mode: the server deals every player a hidden 6-mon team.
 // Every mon has a tier (S..D = 5..1 points); all teams share one random
-// point total between 15 and 20, carry 1–2 Megas, and never repeat a
+// point total from the host's range (15-20 by default), carry 1–2 Megas, and never repeat a
 // species within a team. Whether a species may appear on more than one
 // team is a host toggle (config.rbAllowRepeats).
 //
@@ -24,8 +24,17 @@ export type Tier = "S" | "A" | "B" | "C" | "D";
 
 export const TIER_POINTS: Record<Tier, number> = { S: 5, A: 4, B: 3, C: 2, D: 1 };
 
-export const RB_MIN_POINTS = 15;
-export const RB_MAX_POINTS = 20;
+// Six D-tier mons are worth 6 and six S-tier mons 30, so nothing outside
+// that can be dealt. The server applies the same limits and defaults.
+export const RB_LOWEST_POINTS = 6;
+export const RB_HIGHEST_POINTS = 30;
+export const RB_DEFAULT_MIN = 15;
+export const RB_DEFAULT_MAX = 20;
+
+/** The range a team's point total is rolled from. */
+export function rbPointRange(cfg: Config): { min: number; max: number } {
+  return { min: cfg.rbMinPoints ?? RB_DEFAULT_MIN, max: cfg.rbMaxPoints ?? RB_DEFAULT_MAX };
+}
 
 // Tier per PokéAPI slug: base species, regional/alt forms and each Mega
 // variant are tiered separately. Anything in a regulation's pool that is

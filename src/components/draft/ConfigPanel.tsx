@@ -11,7 +11,13 @@ import {
   computeOverCapacity,
   remapPoolIdsForForms,
 } from "@/lib/draft-engine";
-import { RB_MAX_POINTS, RB_MIN_POINTS } from "@/lib/random-battle";
+import {
+  RB_DEFAULT_MAX,
+  RB_DEFAULT_MIN,
+  RB_HIGHEST_POINTS,
+  RB_LOWEST_POINTS,
+  rbPointRange,
+} from "@/lib/random-battle";
 import { useEffect, useState } from "react";
 
 export { DEFAULT_CONFIG };
@@ -41,6 +47,7 @@ export function ConfigPanel({
   const megaMax = computeMegaMax(cfg, totalNeeded);
   const mode = multiplayer ? (cfg.draftMode ?? "standard") : "standard";
   const isRandom = mode === "random";
+  const points = rbPointRange(cfg);
   // Random Battle deals from the tier list, not a rolled pool.
   const overCapacity = !isRandom && computeOverCapacity(cfg);
   const isAuction = mode === "auction";
@@ -185,7 +192,8 @@ export function ConfigPanel({
           <div className="space-y-3 sm:col-span-2">
             <div className="rounded-lg border border-border bg-input/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
               Everyone is dealt a hidden team of 6. Tiers are worth S=5, A=4, B=3, C=2, D=1; every
-              team adds up to the same random total ({RB_MIN_POINTS}–{RB_MAX_POINTS}), with 1–2
+              team adds up to the same random total (
+              {points.min === points.max ? points.min : `${points.min}–${points.max}`}), with 1–2
               Megas and no species twice. Players only see their own team until the host reveals
               them all.{" "}
               <a
@@ -196,6 +204,43 @@ export function ConfigPanel({
                 View tier list ↗
               </a>
             </div>
+            <div className="grid grid-cols-2 gap-3">
+              <NumberField
+                label="Lowest total"
+                value={points.min}
+                min={RB_LOWEST_POINTS}
+                max={RB_HIGHEST_POINTS}
+                emptyFallback={RB_DEFAULT_MIN}
+                onChange={(v) =>
+                  setCfg((c) => ({
+                    ...c,
+                    rbMinPoints: v,
+                    rbMaxPoints: Math.max(v, rbPointRange(c).max),
+                  }))
+                }
+              />
+              <NumberField
+                label="Highest total"
+                value={points.max}
+                min={RB_LOWEST_POINTS}
+                max={RB_HIGHEST_POINTS}
+                emptyFallback={RB_DEFAULT_MAX}
+                onChange={(v) =>
+                  setCfg((c) => ({
+                    ...c,
+                    rbMinPoints: Math.min(v, rbPointRange(c).min),
+                    rbMaxPoints: v,
+                  }))
+                }
+              />
+            </div>
+            <p className="text-[11px] text-muted-foreground">
+              From {RB_LOWEST_POINTS} (all D tier) to {RB_HIGHEST_POINTS} (all S tier). Use the same
+              number twice for an exact total.
+              {!cfg.rbAllowRepeats &&
+                (points.min >= 24 || points.max === RB_LOWEST_POINTS) &&
+                " This range can run out of Pokémon with more players. If it does, widen it or turn on repeats."}
+            </p>
             <ToggleField
               label="Repeats across teams"
               value={cfg.rbAllowRepeats ? "yes" : "no"}
